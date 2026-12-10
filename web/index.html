@@ -312,6 +312,11 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
     <h2>Outputs</h2>
     <label class="field"><span>Commands: default MIDI output</span><select id="s-midi"></select></label>
     <p class="hint">Each command can also pick its own output.</p>
+    <label class="field"><span>Program numbers</span><select id="s-pbase">
+      <option value="0">MIDI (0–127, as sent)</option><option value="1">DiGiCo (1–128)</option>
+    </select></label>
+    <p class="hint">How program changes are shown and typed here, in cues, buttons, the Fired log and
+      MIDI in. DiGiCo counts from 1: its program 5 is sent as 4. The value sent is the same either way.</p>
     <hr>
     <label class="check"><input id="s-mtc" type="checkbox"> MIDI Time Code out</label>
     <label class="field"><span>MTC output</span><select id="s-mtcout"></select></label>
@@ -489,6 +494,7 @@ function renderSettings() {
 
   $("s-fps").value = cfg.fps_mode;
   $("s-gap").value = cfg.max_gap_frames;
+  $("s-pbase").value = String(cfg.program_base || 0);
   checkLoop();
 }
 /** MTC in and MTC out on the same device: a MIDI thru there would feed the output back. */
@@ -506,6 +512,7 @@ $("s-chan").onchange = (e) => { cfg.audio_channel = +e.target.value; markDirty()
 $("s-rate").onchange = (e) => { cfg.sample_rate = +e.target.value; markDirty(); };
 $("s-mtcin").onchange = (e) => { cfg.mtc_input = e.target.value; markDirty(); checkLoop(); };
 $("s-midi").onchange = (e) => { cfg.midi_output = e.target.value; markDirty(); };
+$("s-pbase").onchange = (e) => { cfg.program_base = +e.target.value; markDirty(); renderEvents(); renderButtonEditor(); };
 $("s-fps").onchange = (e) => { cfg.fps_mode = e.target.value; markDirty(); renderEvents(); };
 $("s-gap").onchange = (e) => { cfg.max_gap_frames = Math.max(1, Math.min(30, +e.target.value || 4)); markDirty(); };
 $("s-mtc").onchange = (e) => { cfg.mtc_enabled = e.target.checked; $("s-mtcout").disabled = !cfg.mtc_enabled; markDirty(); checkLoop(); };
@@ -560,11 +567,13 @@ function chSelect(value, onset) {
   s.onchange = () => { onset(+s.value); markDirty(); };
   return s;
 }
+/** Program numbers counted from 0 (MIDI) or 1 (DiGiCo), as the active settings say. */
+function pbase() { return cfg && cfg.program_base ? 1 : 0; }
 function describeCmd(c) {
   const out = c.output ? ` → ${c.output}` : "";
   switch (c.type) {
     case "cc": return `CC ch${c.channel} #${c.controller}=${c.value}${out}`;
-    case "pc": return `PC ch${c.channel} ${c.program}${out}`;
+    case "pc": return `PC ch${c.channel} ${c.program + pbase()}${out}`;
     case "note": return `Note ch${c.channel} ${c.note} vel ${c.velocity}${out}`;
     case "osc": return `OSC ${c.address}${(c.args || []).map((a) => " " + (a.type === "string" ? `"${a.value}"` : a.value)).join("")} → ${c.target}`;
     case "cues": return `Cues ${c.action}`;
@@ -615,7 +624,9 @@ function renderCmd(owner, c, idx, rr, extraTypes) {
     row.append(el("label", {}, "Note", numInput(c.note, 0, 127, (v) => (c.note = v), "Note 0-127 (60 = middle C)")),
       el("label", {}, "Vel", numInput(c.velocity, 0, 127, (v) => (c.velocity = v), "Velocity 0-127 (0 = note off)")));
   } else {
-    row.append(el("label", {}, "Program", numInput(c.program, 0, 127, (v) => (c.program = v), "Program 0-127 (shown as 1-128 on many devices)")));
+    const b0 = pbase();
+    row.append(el("label", {}, "Program", numInput(c.program + b0, b0, 127 + b0, (v) => (c.program = v - b0),
+      b0 ? "Program 1-128 (DiGiCo numbering; sent as one less)" : "Program 0-127 as sent (shown as 1-128 on DiGiCo and many devices)")));
   }
   const out = el("select", { class: "out", title: "MIDI output" });
   fillPorts(out, c.output || "", "Default output");
@@ -1373,9 +1384,11 @@ function renderMonitor(m) {
   if (none) none.remove();
   for (const r of body.querySelectorAll("tr.new")) r.classList.remove("new");
   for (const e of m.entries) {
+    let text = e.text;
+    if (e.kind === "Program Change" && pbase()) text = text.replace(/program (\d+)$/, (m, n) => `program ${+n + 1} (sent ${n})`);
     const tr = el("tr", { class: "new" },
       el("td", { class: "t" }, e.wall), el("td", {}, e.port), el("td", { class: "k" }, e.kind),
-      el("td", { class: "d" }, e.text), el("td", { class: "h" }, e.hex));
+      el("td", { class: "d" }, text), el("td", { class: "h" }, e.hex));
     tr.children[2].style.color = KIND_COLOR[e.kind] || "";
     body.prepend(tr);
     monSeq = Math.max(monSeq, e.seq);

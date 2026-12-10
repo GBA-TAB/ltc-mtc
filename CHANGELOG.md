@@ -5,6 +5,8 @@
 - **MIDI in** view: a monitor of the messages arriving on the MIDI inputs (all, or one), in
   words and bytes, newest first; timecode and clock counted but not listed unless asked for.
 - The Settings and Buttons views say that they are read only, with an Edit button there.
+- **Program numbers** setting: MIDI (0-127, as sent) or DiGiCo (1-128), for the page, the
+  Fired log and MIDI in. The value sent and stored is the same either way.
 
 - **MTC as the timecode source**: quarter frames and Full Frame messages from a MIDI input,
   instead of LTC. Cues, MTC out and LTC out follow it the same way.

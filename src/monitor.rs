@@ -76,7 +76,8 @@ pub fn describe(b: &[u8]) -> (String, String) {
         0x90 => ("Note On", format!("ch {ch}  {}  vel {}", note(d(1)), d(2))),
         0xA0 => ("Poly Pressure", format!("ch {ch}  {}  {}", note(d(1)), d(2))),
         0xB0 => ("Control Change", format!("ch {ch}  CC#{} = {}", d(1), d(2))),
-        0xC0 => ("Program Change", format!("ch {ch}  program {} (shown as {} on many devices)", d(1), u16::from(d(1)) + 1)),
+        // The page shows the number as the settings count programs (0-127 or 1-128).
+        0xC0 => ("Program Change", format!("ch {ch}  program {}", d(1))),
         0xD0 => ("Channel Pressure", format!("ch {ch}  {}", d(1))),
         0xE0 => ("Pitch Bend", format!("ch {ch}  {:+}", ((i32::from(d(2)) << 7) | i32::from(d(1))) - 8192)),
         _ => match st {
@@ -237,7 +238,7 @@ mod tests {
         assert_eq!(describe(&[0x90, 60, 100]), ("Note On".into(), "ch 1  C4 (60)  vel 100".into()));
         assert_eq!(describe(&[0x91, 61, 0]).0, "Note Off");
         assert_eq!(describe(&[0xB1, 7, 127]), ("Control Change".into(), "ch 2  CC#7 = 127".into()));
-        assert!(describe(&[0xC0, 4]).1.starts_with("ch 1  program 4"));
+        assert_eq!(describe(&[0xC0, 4]).1, "ch 1  program 4");
         assert_eq!(describe(&[0xE0, 0, 0x40]).1, "ch 1  +0");
         assert_eq!(describe(&[0xF0, 0x7F, 0x7F, 1, 1, 0x21, 2, 3, 4, 0xF7]).1, "01:02:03:04  25 fps");
         assert!(is_timecode(&[0xF1, 0x23]) && is_timecode(&[0xF8]) && is_timecode(&[0xF0, 0x7F, 0x7F, 1, 1, 0, 0, 0, 0, 0xF7]));

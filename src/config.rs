@@ -40,6 +40,9 @@ pub struct Config {
     /// Frames the reader may miss and still treat playback as continuous (events
     /// in the gap still fire).
     pub max_gap_frames: u32,
+    /// How program numbers are shown and typed: 0 = as sent (0-127, MIDI), 1 = one more
+    /// (1-128, as DiGiCo and many devices count). Commands always hold the value sent.
+    pub program_base: u8,
     pub events: Vec<CueEvent>,
     /// Buttons: commands on a key press (web page, Stream Deck, keyboard, GPIO).
     pub buttons: Vec<Button>,
@@ -70,6 +73,7 @@ impl Default for Config {
             osc_targets: Vec::new(),
             fps_mode: "auto".into(),
             max_gap_frames: 4,
+            program_base: 0,
             events: Vec::new(),
             buttons: Vec::new(),
             button_cols: 5,
@@ -196,9 +200,16 @@ pub enum Command {
 
 impl Command {
     pub fn describe(&self) -> String {
+        self.describe_base(0)
+    }
+
+    /// Like `describe`, with program numbers counted from `program_base` (0 or 1).
+    pub fn describe_base(&self, program_base: u8) -> String {
         let (text, output) = match self {
             Command::ControlChange { channel, controller, value, output } => (format!("CC ch{channel} #{controller}={value}"), output),
-            Command::ProgramChange { channel, program, output } => (format!("PC ch{channel} {program}"), output),
+            Command::ProgramChange { channel, program, output } => {
+                (format!("PC ch{channel} {}", u16::from(*program) + u16::from(program_base)), output)
+            }
             Command::Note { channel, note, velocity, output } => (format!("Note ch{channel} {note} vel {velocity}"), output),
             Command::Cues { action } => return format!("Cues {action}"),
             Command::Show { name } => return format!("Load show \"{name}\""),
@@ -271,6 +282,9 @@ impl Config {
         }
         if self.ltc_out_enabled && self.ltc_out_device.is_empty() {
             return Err("LTC output: choose an audio output".into());
+        }
+        if self.program_base > 1 {
+            return Err("program numbers start at 0 or 1".into());
         }
         if !["ltc", "mtc"].contains(&self.tc_source.as_str()) {
             return Err(format!("unknown timecode source '{}' (ltc or mtc)", self.tc_source));
@@ -468,6 +482,11 @@ mod tests {
         assert_eq!(c.buttons[0].color, "#202020");
         assert!(c.buttons[0].id != c.buttons[1].id && !c.buttons[1].id.is_empty());
         assert_eq!(c.buttons[1].commands[1].describe(), "Cues toggle");
+        let pc = Command::ProgramChange { channel: 1, program: 4, output: String::new() };
+        assert_eq!((pc.describe(), pc.describe_base(1)), ("PC ch1 4".to_string(), "PC ch1 5".to_string()), "DiGiCo counts from 1");
+        let mut bad = c.clone();
+        bad.program_base = 2;
+        assert!(bad.validate().is_err());
         assert_eq!(c.tc_source, "ltc");
         let mut bad = c.clone();
         bad.buttons[0].pos = 3;

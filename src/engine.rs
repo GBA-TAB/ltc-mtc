@@ -61,6 +61,8 @@ struct Engine {
     events: Vec<(Tc, CueEvent)>,
     mtc_enabled: bool,
     max_gap: u32,
+    /// Program numbers in the log counted from 0 or 1.
+    program_base: u8,
     fixed_fps: Option<Fps>,
     detected: Fps,
     prev: Option<Prev>,
@@ -87,6 +89,7 @@ pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
         events: Vec::new(),
         mtc_enabled: true,
         max_gap: 4,
+        program_base: 0,
         fixed_fps: None,
         detected: Fps::F25,
         prev: None,
@@ -144,6 +147,7 @@ impl Engine {
                 .collect();
             self.mtc_enabled = c.mtc_enabled;
             self.max_gap = c.max_gap_frames.max(1);
+            self.program_base = c.program_base;
             self.fixed_fps = c.fixed_fps();
             self.osc_targets = c.osc_targets.iter().map(|t| t.name.clone()).collect();
             let _ = self.osc.send(OscMsg::Targets(c.osc_targets.clone()));
@@ -495,7 +499,7 @@ impl Engine {
                 errors.push(e);
             }
         }
-        let summary = commands.iter().map(Command::describe).collect::<Vec<_>>().join(", ");
+        let summary = commands.iter().map(|c| c.describe_base(self.program_base)).collect::<Vec<_>>().join(", ");
         eprintln!("fire {what} '{name}' at {at_tc}: {summary}");
         let mut s = self.app.status.lock().unwrap();
         s.fired_seq += 1;

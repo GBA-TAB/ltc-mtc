@@ -237,8 +237,11 @@ Outputs are stored by port name ("Client:Port"), so a USB MIDI interface is foun
 after it is unplugged, plugged in elsewhere or renumbered. Missing outputs are shown in red at
 the top of the page.
 
-Channels are 1 to 16. Controller, value and program numbers are 0 to 127. Many devices show
-programs as 1 to 128, so program 0 there is "1".
+Channels are 1 to 16. Controller and value numbers are 0 to 127. Program numbers are 0 to 127
+as sent, unless **Settings → Outputs → Program numbers** is **DiGiCo (1–128)**: then the page,
+the Fired log and MIDI in count programs from 1, as DiGiCo consoles and many devices do
+(DiGiCo's program 5 is sent as 4). Only the numbering changes; the config and show files keep
+the value sent (`program_base` 0 or 1 in the config).
 
 ### OSC
 
