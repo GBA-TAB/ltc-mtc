@@ -53,7 +53,7 @@ impl Midi {
         let out = seq.create_simple_port(&CString::new("out").unwrap(), caps, kind)?;
         let mtc = seq.create_simple_port(&CString::new("mtc").unwrap(), caps, kind)?;
         let client = seq.client_id()?;
-        let ports = list_ports(&seq, client, PortCap::WRITE | PortCap::SUBS_WRITE);
+        let ports = list_outputs(&seq, client);
         Ok(Midi { seq, client, out: Link { port: out, dest: None }, mtc: Link { port: mtc, dest: None }, ports })
     }
 
@@ -68,7 +68,7 @@ impl Midi {
 
     /// Re-reads the destinations (USB devices come and go, and change address).
     pub fn refresh(&mut self) {
-        self.ports = list_ports(&self.seq, self.client, PortCap::WRITE | PortCap::SUBS_WRITE);
+        self.ports = list_outputs(&self.seq, self.client);
     }
 
     pub fn has_port(&self, want: &str) -> bool {
@@ -180,6 +180,14 @@ fn connect(seq: &Seq, client: i32, ports: &[MidiPort], link: &mut Link, want: &s
         link.dest = Some((addr, name));
     }
     Ok(())
+}
+
+/// The ports commands and MTC can go to, except ltc-mtc's own input and monitor ports (sending
+/// there would feed ltc-mtc itself).
+fn list_outputs(seq: &Seq, me: i32) -> Vec<MidiPort> {
+    let mut v = list_ports(seq, me, PortCap::WRITE | PortCap::SUBS_WRITE);
+    v.retain(|p| !p.name.starts_with("LTC-MTC in:") && !p.name.starts_with("LTC-MTC monitor:"));
+    v
 }
 
 /// The ports MTC can come from: readable ones, except ltc-mtc's own (its MTC output would
