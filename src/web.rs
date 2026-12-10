@@ -7,6 +7,8 @@
 //! POST /api/fire     {"id": ...} fires a saved event, or {"commands": [...]} sends them
 //! POST /api/armed    {"armed": bool} starts or stops the cues
 //! POST /api/press    {"id": ...} or {"pos": n} presses a button
+//! GET  /api/midi-monitor?after=N  the MIDI monitor: its settings and the messages after N
+//! POST /api/midi-monitor  {"source"?: "*" | "" | port, "hide_timecode"?: bool, "clear"?: bool}
 //! GET  /api/shows    {"current": name, "shows": [{name, modified, events}]}
 //! POST /api/shows/save    {"name"?, "overwrite"?} saves the active config (to the current show)
 //! POST /api/shows/load    {"name"} makes a show the active config
@@ -60,6 +62,14 @@ fn error(code: u16, msg: &str) -> Response<std::io::Cursor<Vec<u8>>> {
 #[derive(Deserialize)]
 struct ArmedReq {
     armed: bool,
+}
+
+#[derive(Deserialize)]
+struct MonitorReq {
+    source: Option<String>,
+    hide_timecode: Option<bool>,
+    #[serde(default)]
+    clear: bool,
 }
 
 #[derive(Deserialize)]
@@ -134,6 +144,35 @@ fn handle(app: &Arc<App>, mut req: Request) {
                 Ok(()) => json(200, serde_json::json!({ "armed": r.armed }).to_string()),
                 Err(e) => error(500, &e),
             },
+        },
+        (Method::Get, "/api/midi-monitor") => {
+            let after = req
+                .url()
+                .split_once("after=")
+                .and_then(|(_, v)| v.split('&').next())
+                .and_then(|v| v.parse::<u64>().ok())
+                .unwrap_or(0);
+            let m = app.monitor.lock().unwrap();
+            let mut v = serde_json::to_value(&*m).unwrap();
+            v["entries"] = serde_json::to_value(m.after(after)).unwrap();
+            json(200, v.to_string())
+        }
+        (Method::Post, "/api/midi-monitor") => match body::<MonitorReq>(&mut req) {
+            Err(e) => error(400, &e),
+            Ok(r) => {
+                let mut m = app.monitor.lock().unwrap();
+                if let Some(s) = r.source {
+                    m.source = s;
+                }
+                if let Some(h) = r.hide_timecode {
+                    m.hide_timecode = h;
+                }
+                if r.clear {
+                    m.entries.clear();
+                    m.hidden = 0;
+                }
+                json(200, "{}".into())
+            }
         },
         (Method::Post, "/api/press") => match body::<PressReq>(&mut req) {
             Err(e) => error(400, &e),

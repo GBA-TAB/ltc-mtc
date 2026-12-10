@@ -156,6 +156,17 @@ body:not(.editing) .key.empty { cursor: default; }
 .keyrow { display: flex; gap: 6px; }
 .keyrow input { flex: 1; font-family: var(--mono); }
 button.learning { background: var(--warn); color: #1a1200; border-color: var(--warn); }
+main.single { grid-template-columns: minmax(0, 1fr); }
+label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); font-size: 13px; }
+.mlog { max-height: 65vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.mlog table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+.mlog th { position: sticky; top: 0; background: var(--panel2); text-align: left; color: var(--dim); font-weight: 600; padding: 6px 8px; }
+.mlog td { padding: 4px 8px; border-top: 1px solid var(--line); white-space: nowrap; vertical-align: top; }
+.mlog td.k { font-weight: 600; }
+.mlog td.d { white-space: normal; min-width: 180px; }
+.mlog td.t, .mlog td.h { color: var(--dim); }
+.mlog tr.new td { background: rgba(255, 207, 74, .10); }
+.mlog tr.none td { color: var(--dim); text-align: center; padding: 18px; }
 .lockbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
   border: 1px solid #5d4a22; border-radius: 10px; background: rgba(242, 179, 61, .08); color: var(--warn); }
 .lockbar span { flex: 1; min-width: 200px; }
@@ -174,6 +185,7 @@ button.learning { background: var(--warn); color: #1a1200; border-color: var(--w
     <a href="#cues" data-tab="cues">Cues</a>
     <a href="#buttons" data-tab="buttons">Buttons</a>
     <a href="#settings" data-tab="settings">Settings</a>
+    <a href="#midi" data-tab="midi">MIDI in</a>
   </nav>
   <span class="spacer"></span>
   <span class="showname" title="Current show">Show: <b id="showname">–</b></span>
@@ -323,6 +335,26 @@ button.learning { background: var(--warn); color: #1a1200; border-color: var(--w
     <p class="hint">OSC commands pick a target by name. Renaming a target updates its commands.</p>
   </fieldset>
 </main>
+<!-- MIDI in: the monitor -->
+<main data-view="midi" class="single" hidden>
+  <section class="card">
+    <h2>MIDI in</h2>
+    <div class="toolbar">
+      <label class="inline">Listen to <select id="m-src"></select></label>
+      <label class="inline"><input id="m-hide" type="checkbox"> Hide timecode &amp; clock</label>
+      <span class="spacer"></span>
+      <button id="m-pause" class="small" type="button">Pause</button>
+      <button id="m-clear" class="small" type="button">Clear</button>
+    </div>
+    <p id="m-info" class="hint"></p>
+    <div class="mlog">
+      <table>
+        <thead><tr><th>Time</th><th>From</th><th>Message</th><th>Details</th><th>Bytes</th></tr></thead>
+        <tbody id="m-rows"><tr class="none"><td colspan="5">Nothing received yet.</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
 <div id="toast"></div>
 
 <script>
@@ -385,7 +417,7 @@ function markDirty() {
 
 /* ---------- views and edit mode ---------- */
 function setView(v) {
-  if (!["cues", "buttons", "settings"].includes(v)) v = "cues";
+  if (!["cues", "buttons", "settings", "midi"].includes(v)) v = "cues";
   view = v;
   for (const m of document.querySelectorAll("main[data-view]")) m.hidden = m.dataset.view !== v;
   for (const a of document.querySelectorAll("nav.tabs a")) a.classList.toggle("on", a.dataset.tab === v);
@@ -1310,6 +1342,69 @@ function fmtSec(s) {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/* ---------- MIDI in (monitor) ---------- */
+let monSeq = 0;
+let monPaused = false;
+let monPorts = null;
+const KIND_COLOR = { "Note On": "var(--ok)", "Note Off": "var(--dim)", "Control Change": "var(--accent)", "Program Change": "var(--fire)",
+  "SysEx": "var(--warn)", "MTC Full Frame": "var(--warn)" };
+function renderMonitor(m) {
+  const sel = $("m-src");
+  const names = (devices.midi_inputs || []).map((p) => p.name);
+  const key = JSON.stringify([names, m.source]);
+  if (monPorts !== key && document.activeElement !== sel) {
+    monPorts = key;
+    sel.innerHTML = "";
+    opt(sel, "*", "All MIDI inputs");
+    for (const n of names) opt(sel, n, n);
+    if (m.source && m.source !== "*" && !names.includes(m.source)) opt(sel, m.source, `${m.source} (not found)`);
+    opt(sel, "", "Off");
+    sel.value = m.source;
+  }
+  $("m-hide").checked = m.hide_timecode;
+  const info = [m.ports.length ? `Listening to ${m.ports.join(", ")}` : "Listening to nothing"];
+  if (m.hide_timecode && m.hidden) info.push(`${m.hidden} timecode and clock messages not listed`);
+  $("m-info").textContent = info.join(" · ");
+  if (m.error) $("m-info").append(el("span", { class: "err" }, "  " + m.error));
+  const body = $("m-rows");
+  if (m.seq < monSeq) { monSeq = 0; body.innerHTML = ""; }   // the device restarted
+  if (!m.entries.length) return;
+  const none = body.querySelector("tr.none");
+  if (none) none.remove();
+  for (const r of body.querySelectorAll("tr.new")) r.classList.remove("new");
+  for (const e of m.entries) {
+    const tr = el("tr", { class: "new" },
+      el("td", { class: "t" }, e.wall), el("td", {}, e.port), el("td", { class: "k" }, e.kind),
+      el("td", { class: "d" }, e.text), el("td", { class: "h" }, e.hex));
+    tr.children[2].style.color = KIND_COLOR[e.kind] || "";
+    body.prepend(tr);
+    monSeq = Math.max(monSeq, e.seq);
+  }
+  while (body.rows.length > 500) body.lastChild.remove();
+}
+async function pollMonitor() {
+  if (view === "midi" && !monPaused) {
+    try { renderMonitor(await api("GET", "/api/midi-monitor?after=" + monSeq)); } catch (e) { /* offline: the badge says so */ }
+  }
+  setTimeout(pollMonitor, 250);
+}
+$("m-src").onchange = async (e) => {
+  try { await api("POST", "/api/midi-monitor", { source: e.target.value }); } catch (err) { toast(err.message, true); }
+};
+$("m-hide").onchange = async (e) => {
+  try { await api("POST", "/api/midi-monitor", { hide_timecode: e.target.checked }); } catch (err) { toast(err.message, true); }
+};
+$("m-pause").onclick = () => {
+  monPaused = !monPaused;
+  $("m-pause").textContent = monPaused ? "Resume" : "Pause";
+  $("m-pause").classList.toggle("primary", monPaused);
+};
+$("m-clear").onclick = async () => {
+  try { await api("POST", "/api/midi-monitor", { clear: true }); } catch (err) { return toast(err.message, true); }
+  $("m-rows").innerHTML = "";
+  $("m-rows").append(el("tr", { class: "none" }, el("td", { colSpan: 5 }, "Nothing received yet.")));
+};
+
 async function poll() {
   try {
     const r = await fetch("/api/status", { cache: "no-store" });
@@ -1330,6 +1425,7 @@ async function poll() {
   setView(location.hash.slice(1) || "cues");
   await Promise.all([loadDevices(), loadShowNames()]);
   poll();
+  pollMonitor();
 })();
 </script>
 </body>

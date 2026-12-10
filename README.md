@@ -187,6 +187,15 @@ In edit mode, click a button to edit it, or an empty place to add one:
 A button sends its commands whether the cues are active or not. A key held on the Stream Deck
 shows a white frame. Buttons are part of the show.
 
+### MIDI in
+
+The **MIDI in** view lists the MIDI messages arriving on the Pi's MIDI inputs (all of them, or
+the one chosen), newest first: the time, the port, the message (Note On/Off, Control Change,
+Program Change, pitch bend, SysEx, MTC, transport, ...) in words, and its bytes. MTC, MIDI
+clock and active sensing are counted but not listed unless **Hide timecode & clock** is off.
+**Pause** stops the list, **Clear** empties it. Useful to find which CC or note a device sends
+before putting it in a cue or button. ltc-mtc's own outputs are not listed.
+
 ### Shows
 
 A show is the whole device state: the audio input, the MIDI and MTC routing, the OSC
@@ -288,6 +297,8 @@ The web page uses a small JSON API, which other tools can use too:
 | `POST /api/fire` | `{"id": "e3"}` fires a saved event; `{"commands": [...]}` sends commands |
 | `POST /api/armed` | `{"armed": true\|false}` starts or stops the cues |
 | `POST /api/press` | `{"id": "b1"}` or `{"pos": 0}` presses a button |
+| `GET /api/midi-monitor?after=N` | the MIDI monitor: what it listens to, and the messages after number N |
+| `POST /api/midi-monitor` | `{"source"?: "*" \| "" \| port, "hide_timecode"?, "clear"?}` |
 | `GET /api/shows` | the current show and the list of shows |
 | `POST /api/shows/save` | `{"name"?, "overwrite"?}` saves the active state (as the current show without a name) |
 | `POST /api/shows/load` | `{"name"}` makes a show active |

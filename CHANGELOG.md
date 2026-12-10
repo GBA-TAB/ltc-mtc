@@ -2,6 +2,10 @@
 
 ## 0.5 (2026-12-10)
 
+- **MIDI in** view: a monitor of the messages arriving on the MIDI inputs (all, or one), in
+  words and bytes, newest first; timecode and clock counted but not listed unless asked for.
+- The Settings and Buttons views say that they are read only, with an Edit button there.
+
 - **MTC as the timecode source**: quarter frames and Full Frame messages from a MIDI input,
   instead of LTC. Cues, MTC out and LTC out follow it the same way.
 - **LTC output** to an audio output (channel, level), from either input: LTC to MTC, MTC to

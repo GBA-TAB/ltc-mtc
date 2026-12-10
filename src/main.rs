@@ -13,6 +13,7 @@ mod keys;
 mod ltc;
 mod ltcout;
 mod midi;
+mod monitor;
 mod mtc;
 mod mtcin;
 mod osc;
@@ -164,6 +165,8 @@ pub struct App {
     pub armed: AtomicBool,
     /// The current show (Save writes to it); kept in state.json.
     pub show: Mutex<Option<String>>,
+    /// The MIDI monitor: what it listens to and what came in.
+    pub monitor: Mutex<monitor::Monitor>,
 }
 
 impl App {
@@ -280,13 +283,20 @@ fn serve(args: &[String]) -> Result<(), String> {
         engine_tx: Mutex::new(tx),
         armed: AtomicBool::new(state.armed),
         show: Mutex::new(state.show),
+        monitor: Mutex::new(monitor::Monitor::default()),
     });
     {
         let a = app.clone();
         std::thread::Builder::new().name("engine".into()).spawn(move || engine::run(a, rx)).unwrap();
     }
-    let threads: [(&str, fn(Arc<App>)); 5] =
-        [("audio", audio::run), ("mtc-in", mtcin::run), ("deck", deck::run), ("keys", keys::run), ("gpio", gpio::run)];
+    let threads: [(&str, fn(Arc<App>)); 6] = [
+        ("audio", audio::run),
+        ("mtc-in", mtcin::run),
+        ("deck", deck::run),
+        ("keys", keys::run),
+        ("gpio", gpio::run),
+        ("midi-monitor", monitor::run),
+    ];
     for (name, f) in threads {
         let a = app.clone();
         std::thread::Builder::new().name(name.into()).spawn(move || f(a)).unwrap();
