@@ -156,6 +156,9 @@ body:not(.editing) .key.empty { cursor: default; }
 .keyrow { display: flex; gap: 6px; }
 .keyrow input { flex: 1; font-family: var(--mono); }
 button.learning { background: var(--warn); color: #1a1200; border-color: var(--warn); }
+.lockbar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px;
+  border: 1px solid #5d4a22; border-radius: 10px; background: rgba(242, 179, 61, .08); color: var(--warn); }
+.lockbar span { flex: 1; min-width: 200px; }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
   padding: 8px 14px; border-radius: 8px; display: none; z-index: 10; max-width: calc(100% - 32px); }
 #toast.on { display: block; }
@@ -228,6 +231,8 @@ button.learning { background: var(--warn); color: #1a1200; border-color: var(--w
 
 <!-- Buttons -->
 <main data-view="buttons" hidden>
+  <div class="lockbar view-only"><span>🔒 Read only: buttons can be pressed here. To add buttons or give them commands,
+    switch on editing, then click a button.</span><button class="primary go-edit" type="button">✎ Edit buttons</button></div>
   <section class="card">
     <h2>Buttons</h2>
     <div class="badges" style="margin-bottom:12px">
@@ -261,6 +266,8 @@ button.learning { background: var(--warn); color: #1a1200; border-color: var(--w
 
 <!-- Settings -->
 <main data-view="settings" class="settings" hidden>
+  <div class="lockbar view-only"><span>🔒 Read only: the settings are shown, not changed. Switch on editing to change
+    them, then Save.</span><button class="primary go-edit" type="button">✎ Edit settings</button></div>
   <fieldset class="lock card">
     <h2>Timecode input</h2>
     <div class="seg">
@@ -404,6 +411,7 @@ $("edit").onclick = async () => {
   }
   setEditing(!editing);
 };
+for (const b of document.querySelectorAll(".go-edit")) b.onclick = () => setEditing(true);
 
 /* ---------- settings ---------- */
 function opt(sel, value, label) {
