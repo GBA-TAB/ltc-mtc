@@ -1,12 +1,20 @@
-//! ltc-mtc: reads SMPTE LTC from an ALSA input, sends MIDI Time Code and fires MIDI
-//! Control/Program Changes at given timecodes. Configured from a web page.
+//! ltc-mtc: reads SMPTE LTC from an ALSA input (or MTC from a MIDI input), sends MIDI Time
+//! Code and fires MIDI and OSC commands at given timecodes and on button presses. Configured
+//! from a web page.
 
 mod audio;
 mod config;
+mod deck;
 mod engine;
+mod font;
+mod gpio;
+mod jpeg;
+mod keys;
 mod ltc;
+mod ltcout;
 mod midi;
 mod mtc;
+mod mtcin;
 mod osc;
 mod shows;
 mod tc;
@@ -22,8 +30,49 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tc::{Fps, Tc};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TcSource {
+    Ltc,
+    Mtc,
+}
+
+/// A timecode frame from either source.
+pub struct TcFrame {
+    pub tc: Tc,
+    /// The frame `tc` has ended (LTC: its last bit was read), so the frame now starting is
+    /// the next one (the previous one in reverse). False: `tc` starts now (MTC).
+    pub complete: bool,
+    /// The rate, when the source says it (MTC); None = detect it from `dur`.
+    pub fps: Option<Fps>,
+    pub drop_frame: bool,
+    pub reverse: bool,
+    /// When the frame now starting started.
+    pub at: Instant,
+    /// Measured length of a frame.
+    pub dur: std::time::Duration,
+    pub user_bits: Option<u32>,
+    pub source: TcSource,
+}
+
+/// What pressed a button.
+#[derive(Clone, Debug)]
+pub enum Trigger {
+    /// The web page or the API, by button id.
+    Id(String),
+    /// A Stream Deck key, by its place in the grid.
+    Pos(u32),
+    /// A keyboard key, by name.
+    Key(String),
+    /// A GPIO line.
+    Gpio(u32),
+}
+
 pub enum EngineMsg {
-    Frame { frame: ltc::LtcFrame, at: Instant, rate: u32 },
+    Frame(TcFrame),
+    /// MTC Full Frame: the position, not playing.
+    Locate { tc: Tc, fps: Fps },
+    /// A button was pressed.
+    Press(Trigger),
     ConfigChanged,
     /// Fire an event now (the UI's test button).
     Fire(String),
@@ -78,6 +127,30 @@ pub struct Status {
     pub last_fired: Option<String>,
     pub fired_seq: u64,
     pub log: VecDeque<LogEntry>,
+    /// Bumped when the active config changes (a show loaded by a button, another browser).
+    pub config_seq: u64,
+    /// "ltc" or "mtc" (from the active config).
+    pub tc_source: String,
+    /// Where MTC comes from, when MTC is the source.
+    pub mtc_in_port: Option<String>,
+    pub mtc_in_error: Option<String>,
+    pub mtc_in_quarter_frames: u64,
+    /// The connected Stream Deck.
+    pub deck: Option<deck::DeckInfo>,
+    pub deck_error: Option<String>,
+    /// Keyboards read for button keys.
+    pub keyboards: Vec<String>,
+    pub keys_error: Option<String>,
+    /// The last key pressed on any keyboard (for "Learn"), and a counter.
+    pub last_key: Option<String>,
+    pub last_key_seq: u64,
+    /// GPIO lines watched for buttons.
+    pub gpio_pins: Vec<u32>,
+    pub gpio_error: Option<String>,
+    /// The LTC output: where it goes, whether it is writing timecode, and its error.
+    pub ltc_out_port: Option<String>,
+    pub ltc_out_running: bool,
+    pub ltc_out_error: Option<String>,
 }
 
 pub struct App {
@@ -130,14 +203,14 @@ pub fn local_time() -> String {
 }
 
 const USAGE: &str = "\
-ltc-mtc: SMPTE LTC reader -> MIDI Time Code + MIDI events on timecode
+ltc-mtc: SMPTE LTC or MTC reader -> MIDI Time Code + MIDI/OSC events on timecode and buttons
 
 usage:
   ltc-mtc [--config FILE] [--listen ADDR:PORT]
       run, with the web interface (default 0.0.0.0:8088,
       config ~/.config/ltc-mtc/config.json)
   ltc-mtc devices
-      list ALSA capture devices and MIDI (sequencer) outputs
+      list ALSA capture devices, MIDI (sequencer) ports, Stream Decks and keyboards
   ltc-mtc gen FILE.wav [--start HH:MM:SS:FF] [--fps 24|25|29.97df|30]
                        [--seconds N] [--rate HZ] [--level DBFS]
       write an LTC test signal (16-bit mono WAV)
@@ -202,7 +275,7 @@ fn serve(args: &[String]) -> Result<(), String> {
     let app = Arc::new(App {
         config: Mutex::new(config),
         config_path,
-        status: Mutex::new(Status { tc: "--:--:--:--".into(), level_db: -120.0, ..Default::default() }),
+        status: Mutex::new(Status { tc: "--:--:--:--".into(), level_db: -120.0, tc_source: "ltc".into(), ..Default::default() }),
         audio_gen: AtomicU64::new(0),
         engine_tx: Mutex::new(tx),
         armed: AtomicBool::new(state.armed),
@@ -212,9 +285,11 @@ fn serve(args: &[String]) -> Result<(), String> {
         let a = app.clone();
         std::thread::Builder::new().name("engine".into()).spawn(move || engine::run(a, rx)).unwrap();
     }
-    {
+    let threads: [(&str, fn(Arc<App>)); 5] =
+        [("audio", audio::run), ("mtc-in", mtcin::run), ("deck", deck::run), ("keys", keys::run), ("gpio", gpio::run)];
+    for (name, f) in threads {
         let a = app.clone();
-        std::thread::Builder::new().name("audio".into()).spawn(move || audio::run(a)).unwrap();
+        std::thread::Builder::new().name(name.into()).spawn(move || f(a)).unwrap();
     }
     web::run(app, &listen)
 }
@@ -228,6 +303,18 @@ fn devices() -> Result<(), String> {
     let m = midi::Midi::open().map_err(|e| format!("ALSA sequencer: {e}"))?;
     for p in m.ports() {
         println!("  {:<8} {}", p.addr, p.name);
+    }
+    println!("\nMIDI inputs (for MTC):");
+    for p in m.inputs() {
+        println!("  {:<8} {}", p.addr, p.name);
+    }
+    println!("\nStream Decks:");
+    for d in deck::find() {
+        println!("  {}  {} ({} keys)", d.path, d.model.name, d.model.cols * d.model.rows);
+    }
+    println!("\nKeyboards:");
+    for k in keys::find() {
+        println!("  {}  {}", k.path, k.name);
     }
     Ok(())
 }

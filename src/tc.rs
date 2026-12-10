@@ -43,6 +43,15 @@ impl Fps {
         }
     }
 
+    pub fn from_mtc_code(code: u8) -> Fps {
+        match code & 3 {
+            0 => Fps::F24,
+            1 => Fps::F25,
+            2 => Fps::F2997Df,
+            _ => Fps::F30,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         match self {
             Fps::F24 => "24",

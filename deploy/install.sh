@@ -38,8 +38,16 @@ if [ $BUILD = 1 ]; then
 fi
 
 sudo install -m 755 target/release/ltc-mtc /usr/local/bin/ltc-mtc
-sed "s/--listen 0.0.0.0:8088/--listen 0.0.0.0:$PORT/" deploy/ltc-mtc.service \
-  | sudo tee /etc/systemd/system/ltc-mtc.service >/dev/null
+# Groups for the buttons: keyboards (input), GPIO buttons (gpio), Stream Deck (plugdev);
+# only those the system has, or the service would not start.
+GRPS=audio
+for g in input gpio plugdev; do getent group $g >/dev/null && GRPS="$GRPS $g"; done
+sed -e "s/--listen 0.0.0.0:8088/--listen 0.0.0.0:$PORT/" -e "s/^SupplementaryGroups=audio$/SupplementaryGroups=$GRPS/" \
+  deploy/ltc-mtc.service | sudo tee /etc/systemd/system/ltc-mtc.service >/dev/null
+# Stream Deck access (hidraw to the group plugdev).
+sudo install -m 644 deploy/50-ltc-mtc-streamdeck.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+sudo udevadm trigger --subsystem-match=hidraw
 sudo modprobe snd-seq 2>/dev/null || true
 grep -qx snd-seq /etc/modules 2>/dev/null || echo snd-seq | sudo tee -a /etc/modules >/dev/null
 sudo systemctl daemon-reload

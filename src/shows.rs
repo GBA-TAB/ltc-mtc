@@ -53,6 +53,13 @@ fn write_atomic(path: &Path, body: &str) -> Result<(), String> {
     std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The start/stop switch of the cues, kept in state.json.
+pub fn set_armed(app: &App, armed: bool) -> Result<(), String> {
+    app.armed.store(armed, Ordering::SeqCst);
+    eprintln!("cues {}", if armed { "active" } else { "stopped" });
+    save_state(app).map_err(|e| format!("cues {} but not saved: {e}", if armed { "active" } else { "stopped" }))
+}
+
 pub fn save_state(app: &App) -> Result<(), String> {
     let st = State { armed: app.armed.load(Ordering::SeqCst), show: app.show.lock().unwrap().clone() };
     write_atomic(&state_path(&app.config_path), &serde_json::to_string_pretty(&st).unwrap())
@@ -168,13 +175,15 @@ pub fn apply(app: &App, mut c: Config) -> Result<Config, String> {
         let mut cur = app.config.lock().unwrap();
         let changed = cur.audio_device != c.audio_device
             || cur.audio_channel != c.audio_channel
-            || cur.sample_rate != c.sample_rate;
+            || cur.sample_rate != c.sample_rate
+            || cur.tc_source != c.tc_source;
         *cur = c.clone();
         changed
     };
     if audio_changed {
         app.audio_gen.fetch_add(1, Ordering::SeqCst);
     }
+    app.status.lock().unwrap().config_seq += 1;
     let _ = app.engine_tx.lock().unwrap().send(EngineMsg::ConfigChanged);
     Ok(c)
 }

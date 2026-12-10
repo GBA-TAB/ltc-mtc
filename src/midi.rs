@@ -6,7 +6,7 @@
 //!   output goes straight to that port instead.
 //! - "mtc" carries MIDI Time Code, connected to the MTC output (and any `aconnect` connection).
 
-use alsa::seq::{Addr, ClientIter, EvCtrl, Event, EventType, PortCap, PortIter, PortSubscribe, PortType, Seq};
+use alsa::seq::{Addr, ClientIter, EvCtrl, EvNote, Event, EventType, PortCap, PortIter, PortSubscribe, PortType, Seq};
 use serde::Serialize;
 use std::ffi::CString;
 
@@ -19,7 +19,7 @@ pub struct MidiPort {
 }
 
 impl MidiPort {
-    fn address(&self) -> Addr {
+    pub fn address(&self) -> Addr {
         let (c, p) = self.addr.split_once(':').unwrap();
         Addr { client: c.parse().unwrap(), port: p.parse().unwrap() }
     }
@@ -40,7 +40,7 @@ pub struct Midi {
     ports: Vec<MidiPort>,
 }
 
-fn find<'a>(ports: &'a [MidiPort], want: &str) -> Option<&'a MidiPort> {
+pub fn find<'a>(ports: &'a [MidiPort], want: &str) -> Option<&'a MidiPort> {
     ports.iter().find(|p| p.name == want).or_else(|| ports.iter().find(|p| p.addr == want))
 }
 
@@ -53,7 +53,7 @@ impl Midi {
         let out = seq.create_simple_port(&CString::new("out").unwrap(), caps, kind)?;
         let mtc = seq.create_simple_port(&CString::new("mtc").unwrap(), caps, kind)?;
         let client = seq.client_id()?;
-        let ports = list_ports(&seq, client);
+        let ports = list_ports(&seq, client, PortCap::WRITE | PortCap::SUBS_WRITE);
         Ok(Midi { seq, client, out: Link { port: out, dest: None }, mtc: Link { port: mtc, dest: None }, ports })
     }
 
@@ -61,9 +61,14 @@ impl Midi {
         &self.ports
     }
 
+    /// The ports MTC can be read from.
+    pub fn inputs(&self) -> Vec<MidiPort> {
+        list_inputs(&self.seq)
+    }
+
     /// Re-reads the destinations (USB devices come and go, and change address).
     pub fn refresh(&mut self) {
-        self.ports = list_ports(&self.seq, self.client);
+        self.ports = list_ports(&self.seq, self.client, PortCap::WRITE | PortCap::SUBS_WRITE);
     }
 
     pub fn has_port(&self, want: &str) -> bool {
@@ -116,6 +121,12 @@ impl Midi {
     pub fn program_change(&self, output: &str, channel: u8, program: u8) -> Result<(), String> {
         let c = EvCtrl { channel: channel.clamp(1, 16) - 1, param: 0, value: i32::from(program & 0x7F) };
         self.send(self.out.port, self.command_dest(output)?, Event::new(EventType::Pgmchange, &c))
+    }
+
+    /// Note On; velocity 0 is a Note Off.
+    pub fn note_on(&self, output: &str, channel: u8, note: u8, velocity: u8) -> Result<(), String> {
+        let n = EvNote { channel: channel.clamp(1, 16) - 1, note: note & 0x7F, velocity: velocity & 0x7F, off_velocity: 0, duration: 0 };
+        self.send(self.out.port, self.command_dest(output)?, Event::new(EventType::Noteon, &n))
     }
 
     pub fn quarter_frame(&self, data: u8) -> Result<(), String> {
@@ -171,7 +182,16 @@ fn connect(seq: &Seq, client: i32, ports: &[MidiPort], link: &mut Link, want: &s
     Ok(())
 }
 
-fn list_ports(seq: &Seq, me: i32) -> Vec<MidiPort> {
+/// The ports MTC can come from: readable ones, except ltc-mtc's own (its MTC output would
+/// loop back into its input).
+pub fn list_inputs(seq: &Seq) -> Vec<MidiPort> {
+    let mut v = list_ports(seq, -1, PortCap::READ | PortCap::SUBS_READ);
+    v.retain(|p| !p.name.starts_with("LTC-MTC:") && !p.name.starts_with("LTC-MTC in:"));
+    v
+}
+
+/// The ports with the capabilities `want` (other clients' ports we can write to, or read from).
+fn list_ports(seq: &Seq, me: i32, want: PortCap) -> Vec<MidiPort> {
     let mut v = Vec::new();
     for c in ClientIter::new(seq) {
         let cid = c.get_client();
@@ -181,7 +201,7 @@ fn list_ports(seq: &Seq, me: i32) -> Vec<MidiPort> {
         let cname = c.get_name().unwrap_or("?").to_string();
         for p in PortIter::new(seq, cid) {
             let caps = p.get_capability();
-            if !caps.contains(PortCap::WRITE | PortCap::SUBS_WRITE) || caps.contains(PortCap::NO_EXPORT) {
+            if !caps.contains(want) || caps.contains(PortCap::NO_EXPORT) {
                 continue;
             }
             let pname = p.get_name().unwrap_or("?");

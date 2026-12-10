@@ -1,0 +1,3 @@
+# Elgato Stream Decks (USB vendor 0fd9) for ltc-mtc: the HID device readable and writable by
+# the group plugdev, which the ltc-mtc service has. Installed by deploy/install.sh.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0fd9", MODE="0660", GROUP="plugdev"

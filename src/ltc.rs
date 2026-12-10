@@ -281,18 +281,26 @@ pub struct LtcEncoder {
     out: f32,
     state: f32,
     smooth: f32,
+    /// User bits of the frames written (0 = none).
+    pub user_bits: u32,
 }
 
 impl LtcEncoder {
     pub fn new(rate: u32, fps: Fps, level: f32) -> LtcEncoder {
         // About 25 us rise time, as in SMPTE 12M.
         let smooth = 1.0 - (-1.0 / (25e-6 * rate as f32 / 2.2)).exp();
-        LtcEncoder { rate: f64::from(rate), fps, level, phase: 0.0, out: 0.0, state: 1.0, smooth }
+        LtcEncoder { rate: f64::from(rate), fps, level, phase: 0.0, out: 0.0, state: 1.0, smooth, user_bits: 0 }
+    }
+
+    /// Changes the frame rate and level between frames (the signal stays continuous).
+    pub fn set(&mut self, fps: Fps, level: f32) {
+        self.fps = fps;
+        self.level = level;
     }
 
     /// Appends one frame's samples at the given speed (magnitude; `reverse` sends the bits backwards).
     pub fn frame(&mut self, tc: Tc, speed: f64, reverse: bool, buf: &mut Vec<f32>) {
-        let bits = encode_bits(tc, self.fps, 0);
+        let bits = encode_bits(tc, self.fps, self.user_bits);
         let per_bit = self.rate / (self.fps.real() * 80.0 * speed);
         let order: Vec<usize> = if reverse { (0..80).rev().collect() } else { (0..80).collect() };
         for i in order {

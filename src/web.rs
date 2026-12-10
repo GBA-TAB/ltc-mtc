@@ -1,11 +1,12 @@
 //! The web interface: one page plus a small JSON API.
 //!
 //! GET  /api/status   live timecode, levels, connections, fired events
-//! GET  /api/devices  audio inputs and MIDI outputs
+//! GET  /api/devices  audio inputs, MIDI outputs and inputs
 //! GET  /api/config   settings and events
 //! PUT  /api/config   replace settings and events (validated, saved to disk, active at once)
 //! POST /api/fire     {"id": ...} fires a saved event, or {"commands": [...]} sends them
 //! POST /api/armed    {"armed": bool} starts or stops the cues
+//! POST /api/press    {"id": ...} or {"pos": n} presses a button
 //! GET  /api/shows    {"current": name, "shows": [{name, modified, events}]}
 //! POST /api/shows/save    {"name"?, "overwrite"?} saves the active config (to the current show)
 //! POST /api/shows/load    {"name"} makes a show the active config
@@ -14,7 +15,7 @@
 //! POST /api/shows/upload  {"name", "config", "overwrite"?} stores a show file
 
 use crate::config::{Command, Config};
-use crate::{shows, App, EngineMsg};
+use crate::{shows, App, EngineMsg, Trigger};
 use serde::Deserialize;
 use std::io::Read;
 use std::sync::atomic::Ordering;
@@ -62,6 +63,12 @@ struct ArmedReq {
 }
 
 #[derive(Deserialize)]
+struct PressReq {
+    id: Option<String>,
+    pos: Option<u32>,
+}
+
+#[derive(Deserialize)]
 struct ShowReq {
     name: Option<String>,
     #[serde(default)]
@@ -105,8 +112,11 @@ fn handle(app: &Arc<App>, mut req: Request) {
         }
         (Method::Get, "/api/devices") => {
             let inputs = crate::audio::list_inputs();
-            let outputs = crate::midi::Midi::open().map(|m| m.ports().to_vec()).unwrap_or_default();
-            json(200, serde_json::json!({ "inputs": inputs, "outputs": outputs }).to_string())
+            let m = crate::midi::Midi::open();
+            let outputs = m.as_ref().map(|m| m.ports().to_vec()).unwrap_or_default();
+            let midi_inputs = m.as_ref().map(|m| m.inputs()).unwrap_or_default();
+            let audio_outputs = crate::audio::list_outputs();
+            json(200, serde_json::json!({ "inputs": inputs, "outputs": outputs, "midi_inputs": midi_inputs, "audio_outputs": audio_outputs }).to_string())
         }
         (Method::Get, "/api/config") => {
             let c = app.config.lock().unwrap().clone();
@@ -120,12 +130,25 @@ fn handle(app: &Arc<App>, mut req: Request) {
         }
         (Method::Post, "/api/armed") => match body::<ArmedReq>(&mut req) {
             Err(e) => error(400, &e),
+            Ok(r) => match shows::set_armed(app, r.armed) {
+                Ok(()) => json(200, serde_json::json!({ "armed": r.armed }).to_string()),
+                Err(e) => error(500, &e),
+            },
+        },
+        (Method::Post, "/api/press") => match body::<PressReq>(&mut req) {
+            Err(e) => error(400, &e),
             Ok(r) => {
-                app.armed.store(r.armed, Ordering::SeqCst);
-                eprintln!("cues {}", if r.armed { "active" } else { "stopped" });
-                match shows::save_state(app) {
-                    Ok(()) => json(200, serde_json::json!({ "armed": r.armed }).to_string()),
-                    Err(e) => error(500, &format!("cues {} but not saved: {e}", if r.armed { "active" } else { "stopped" })),
+                let t = match (r.id, r.pos) {
+                    (Some(id), _) => Some(Trigger::Id(id)),
+                    (None, Some(p)) => Some(Trigger::Pos(p)),
+                    _ => None,
+                };
+                match t {
+                    Some(t) => {
+                        let _ = app.engine_tx.lock().unwrap().send(EngineMsg::Press(t));
+                        json(200, "{}".into())
+                    }
+                    None => error(400, "give id or pos"),
                 }
             }
         },

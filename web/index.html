@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LTC to MTC</title>
+<title>LTC / MTC</title>
 <style>
 :root {
   --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2b313b;
@@ -12,18 +12,25 @@
   --mono: ui-monospace, "SFMono-Regular", "DejaVu Sans Mono", Menlo, Consolas, monospace;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-wrap: wrap;
   border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
 header h1 { font-size: 16px; margin: 0; font-weight: 600; letter-spacing: .02em; }
 header .spacer { flex: 1; }
-header { flex-wrap: wrap; }
+nav.tabs { display: flex; gap: 2px; background: var(--input); border: 1px solid var(--line); border-radius: 8px; padding: 2px; }
+nav.tabs a { color: var(--dim); text-decoration: none; padding: 4px 12px; border-radius: 6px; font-size: 13px; }
+nav.tabs a.on { background: var(--panel2); color: var(--text); }
+nav.tabs a:hover { color: var(--text); }
 .showname { font-size: 13px; color: var(--dim); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .showname b { color: var(--text); }
 button.arm { font-weight: 700; letter-spacing: .04em; padding: 6px 14px; border-width: 2px; }
 button.arm.on { color: var(--ok); border-color: var(--ok); background: rgba(60, 207, 122, .12); }
 button.arm.off { color: #fff; border-color: var(--bad); background: var(--bad); }
+button.editsw.on { background: var(--warn); border-color: var(--warn); color: #1a1200; font-weight: 600; }
+body:not(.editing) .edit-only { display: none !important; }
+body.editing .view-only { display: none !important; }
 .tc.disarmed { text-decoration: line-through 3px var(--bad); }
 dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 18px;
   width: min(560px, calc(100% - 32px)); }
@@ -42,19 +49,23 @@ dialog input.name { width: 100%; margin-bottom: 12px; font-size: 15px; }
 button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
   padding: 6px 12px; font: inherit; cursor: pointer; white-space: nowrap; }
 button:hover { border-color: #3d4552; background: #252b35; }
+button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #04121f; font-weight: 600; }
-button.primary:disabled { opacity: .45; cursor: default; }
 button.small { padding: 3px 8px; font-size: 12px; }
 button.icon { padding: 3px 8px; color: var(--dim); }
 button.icon:hover { color: var(--bad); }
-input, select { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
+input, select, textarea { background: var(--input); color: var(--text); border: 1px solid var(--line); border-radius: 5px;
   padding: 5px 7px; font: inherit; min-width: 0; }
-input:focus, select:focus { outline: none; border-color: var(--accent); }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); }
 input.bad, select.bad { border-color: var(--bad); }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); }
+input[type=color] { padding: 1px 2px; width: 44px; height: 30px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+fieldset:disabled select, fieldset:disabled input, fieldset:disabled textarea { opacity: .75; }
 main { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; max-width: 1400px; margin: 0 auto; }
+main.settings { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
 .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 12px; font-weight: 600; }
 .hero { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center; }
 .tc { font-family: var(--mono); font-size: clamp(40px, 9vw, 84px); font-weight: 600; letter-spacing: .02em;
@@ -74,7 +85,7 @@ main { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .meterrow .meter { flex: 1; }
 .next { font-size: 13px; color: var(--dim); }
 .next b { color: var(--text); font-weight: 600; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
 .toolbar .spacer { flex: 1; }
 .events { display: flex; flex-direction: column; gap: 8px; }
 .ev { border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); padding: 8px 10px; transition: border-color .2s, box-shadow .2s; }
@@ -85,22 +96,32 @@ main { padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr) 340px
 .ev-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .ev-time { font-family: var(--mono); width: 120px; font-size: 15px; font-variant-numeric: tabular-nums; }
 .ev-name { flex: 1; min-width: 120px; }
+.ev.ro { display: grid; grid-template-columns: 120px minmax(80px, 1fr) minmax(0, 2fr); gap: 4px 12px; align-items: baseline; padding: 6px 10px; }
+.ev.ro .ev-time { width: auto; white-space: nowrap; }
+.ev.ro .cmdsum { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ev.ro.next .ev-time::before { content: "▶ "; color: var(--accent); }
+@media (max-width: 640px) { .ev.ro { grid-template-columns: 110px 1fr; } .ev.ro .cmdsum { grid-column: 1 / -1; } }
 .cmds { margin: 8px 0 2px 24px; display: flex; flex-direction: column; gap: 5px; }
 .cmd { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 13px; }
 .cmd label { color: var(--dim); font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
 .cmd select.type { width: 140px; }
 .cmd input.num { width: 64px; }
 .cmd select.ch { width: 64px; }
-.cmd-add { display: flex; gap: 6px; margin: 4px 0 0 24px; }
+.cmd-add { display: flex; gap: 6px; margin: 4px 0 0 24px; flex-wrap: wrap; }
 .empty { color: var(--dim); text-align: center; padding: 28px 8px; border: 1px dashed var(--line); border-radius: 8px; }
-.side { display: flex; flex-direction: column; gap: 16px; }
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .field > span { font-size: 12px; color: var(--dim); }
-.field select, .field input:not([type=checkbox]) { width: 100%; }
+.field select, .field input:not([type=checkbox]):not([type=color]), .field textarea { width: 100%; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .check { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .hint { font-size: 12px; color: var(--dim); margin: 2px 0 0; }
+.hint.warn { color: var(--warn); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin-bottom: 12px; }
+.seg label { padding: 5px 14px; cursor: pointer; color: var(--dim); }
+.seg input { display: none; }
+.seg label:has(input:checked) { background: var(--accent); color: #04121f; font-weight: 600; }
 .cmd select.out { width: 190px; max-width: 100%; }
 .cmd input.addr { width: 200px; font-family: var(--mono); }
 .cmd select.atype { width: 82px; }
@@ -113,10 +134,28 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
 .target .tstat { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--dim); }
 .target .tstat.bad { color: var(--bad); }
 .err { color: var(--bad); font-size: 12px; }
-.log { font-family: var(--mono); font-size: 12px; max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.log { font-family: var(--mono); font-size: 12px; max-height: 420px; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .log div { border-bottom: 1px solid var(--line); padding-bottom: 4px; }
 .log .t { color: var(--dim); }
 .log .e { color: var(--bad); }
+/* Buttons */
+.grid { display: grid; gap: 8px; max-width: 760px; }
+.key { aspect-ratio: 1; border-radius: 10px; border: 2px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; white-space: pre-line; overflow: hidden; font-weight: 700; line-height: 1.15; padding: 4px;
+  font-size: clamp(10px, 1.6vw, 16px); cursor: pointer; user-select: none; transition: transform .05s, box-shadow .2s; word-break: break-word; }
+.key.empty { background: #050607; border: 2px dashed var(--line); color: var(--dim); font-weight: 400; }
+body:not(.editing) .key.empty { cursor: default; }
+.key:active:not(.empty) { transform: scale(.96); }
+.key.sel { box-shadow: 0 0 0 3px var(--accent); }
+.key.flash { box-shadow: 0 0 0 3px var(--fire); }
+.key small { display: block; font-size: 10px; font-weight: 400; opacity: .8; }
+.vars { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.vars button { font-family: var(--mono); font-size: 11px; padding: 1px 6px; }
+.colors { display: flex; gap: 14px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
+.colors label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--dim); }
+.keyrow { display: flex; gap: 6px; }
+.keyrow input { flex: 1; font-family: var(--mono); }
+button.learning { background: var(--warn); color: #1a1200; border-color: var(--warn); }
 #toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
   padding: 8px 14px; border-radius: 8px; display: none; z-index: 10; max-width: calc(100% - 32px); }
 #toast.on { display: block; }
@@ -125,41 +164,50 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
 </head>
 <body>
 <header>
-  <h1>LTC &rarr; MTC</h1>
+  <h1 id="title">LTC / MTC</h1>
   <span id="conn" class="badge">connecting</span>
-  <button id="arm" class="arm" title="Start or stop firing cues (MTC keeps running)">…</button>
+  <button id="arm" class="arm" title="Start or stop firing cues (timecode outputs keep running)">…</button>
+  <nav class="tabs">
+    <a href="#cues" data-tab="cues">Cues</a>
+    <a href="#buttons" data-tab="buttons">Buttons</a>
+    <a href="#settings" data-tab="settings">Settings</a>
+  </nav>
   <span class="spacer"></span>
   <span class="showname" title="Current show">Show: <b id="showname">–</b></span>
-  <span id="dirty" class="dirty">unsaved changes</span>
-  <button id="revert" class="small" title="Discard unsaved changes">Revert</button>
+  <span id="dirty" class="dirty edit-only">unsaved changes</span>
+  <button id="revert" class="small edit-only" title="Discard unsaved changes">Revert</button>
   <button id="load" title="Load a show">Load…</button>
-  <button id="saveas" title="Save as a new show">Save as…</button>
-  <button id="save" title="Apply the changes and save the show (Ctrl+S)">Save</button>
+  <button id="saveas" class="edit-only" title="Save as a new show">Save as…</button>
+  <button id="save" class="edit-only" title="Apply the changes and save the show (Ctrl+S)">Save</button>
+  <button id="edit" class="editsw" title="Switch editing on or off">✎ Edit</button>
 </header>
 <dialog id="dlg"></dialog>
 
-<main>
+<!-- Cues: the overview, the editor in edit mode -->
+<main data-view="cues">
   <section class="card hero">
     <div id="tc" class="tc stopped">--:--:--:--</div>
     <div class="facts">
       <div class="badges">
+        <span id="b-src" class="badge">LTC in</span>
         <span id="b-state" class="badge">no signal</span>
         <span id="b-fps" class="badge">-- fps</span>
         <span id="b-dir" class="badge">&ndash;</span>
         <span id="b-speed" class="badge">speed &ndash;</span>
         <span id="b-midi" class="badge">MIDI &ndash;</span>
         <span id="b-mtc" class="badge">MTC</span>
+        <span id="b-ltcout" class="badge" hidden>LTC out</span>
         <span id="b-osc" class="badge" hidden>OSC</span>
       </div>
-      <div class="meterrow"><span>LTC in</span><div class="meter"><i id="meter"></i></div><span id="db">-inf dB</span></div>
+      <div id="meterrow" class="meterrow"><span>LTC in</span><div class="meter"><i id="meter"></i></div><span id="db">-inf dB</span></div>
       <div id="next" class="next">&nbsp;</div>
       <div id="alerts" class="err"></div>
     </div>
   </section>
 
   <section class="card">
-    <h2>Events</h2>
-    <div class="toolbar">
+    <h2>Cues</h2>
+    <div class="toolbar edit-only">
       <button id="add">+ Event</button>
       <button id="addnow" title="New event at the current timecode">+ At current TC</button>
       <span class="spacer"></span>
@@ -172,7 +220,54 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
 
   <aside class="side">
     <section class="card">
-      <h2>Audio input &amp; timecode</h2>
+      <h2>Fired</h2>
+      <div id="log" class="log"><span class="t">nothing yet</span></div>
+    </section>
+  </aside>
+</main>
+
+<!-- Buttons -->
+<main data-view="buttons" hidden>
+  <section class="card">
+    <h2>Buttons</h2>
+    <div class="badges" style="margin-bottom:12px">
+      <span id="b-deck" class="badge">no Stream Deck</span>
+      <span id="b-keys" class="badge">no keyboard</span>
+      <span id="b-gpio" class="badge" hidden>GPIO</span>
+    </div>
+    <div id="grid" class="grid"></div>
+    <p class="hint view-only">Press a button to send its commands, here or on the Stream Deck, its keyboard key or its GPIO button.</p>
+    <p class="hint edit-only">Click a button to edit it, or an empty place to add one.</p>
+    <div id="b-alerts" class="err"></div>
+  </section>
+  <aside class="side edit-only">
+    <section class="card" id="bedit-card">
+      <h2 id="bedit-title">Button</h2>
+      <div id="bedit"><p class="hint">Choose a button.</p></div>
+    </section>
+    <section class="card">
+      <h2>Stream Deck &amp; keyboards</h2>
+      <div class="row2">
+        <label class="field"><span>Columns</span><input id="s-cols" type="number" min="1" max="16"></label>
+        <label class="field"><span>Rows</span><input id="s-rows" type="number" min="1" max="16"></label>
+      </div>
+      <p id="gridhint" class="hint">The grid when no Stream Deck is connected; a connected one sets its own.</p>
+      <label class="field"><span>Stream Deck brightness <b id="s-bright-v"></b></span><input id="s-bright" type="range" min="0" max="100" step="5"></label>
+      <label class="check"><input id="s-grab" type="checkbox"> Keyboard keys go only to ltc-mtc</label>
+      <p class="hint">On: a keypad's keys do not also type into the desktop or a kiosk browser on the Pi.</p>
+    </section>
+  </aside>
+</main>
+
+<!-- Settings -->
+<main data-view="settings" class="settings" hidden>
+  <fieldset class="lock card">
+    <h2>Timecode input</h2>
+    <div class="seg">
+      <label><input type="radio" name="src" value="ltc" id="s-src-ltc"> LTC (audio)</label>
+      <label><input type="radio" name="src" value="mtc" id="s-src-mtc"> MTC (MIDI)</label>
+    </div>
+    <div id="src-ltc">
       <label class="field"><span>Audio input (ALSA)</span><select id="s-audio"></select></label>
       <div class="row2">
         <label class="field"><span>Channel</span><select id="s-chan"></select></label>
@@ -180,36 +275,46 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
           <option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option>
         </select></label>
       </div>
-      <div class="row2">
-        <label class="field"><span>Frame rate</span><select id="s-fps">
-          <option value="auto">Auto</option><option value="24">24</option><option value="25">25</option>
-          <option value="29.97df">29.97 drop</option><option value="30">30</option>
-        </select></label>
-        <label class="field"><span>Gap tolerance (frames)</span><input id="s-gap" type="number" min="1" max="30"></label>
-      </div>
-      <button id="refresh" class="small">Refresh devices</button>
-    </section>
-    <section class="card">
-      <h2>MIDI outputs</h2>
-      <label class="field"><span>Commands: default output</span><select id="s-midi"></select></label>
-      <p class="hint">Each command can also pick its own output.</p>
-      <hr>
-      <label class="check"><input id="s-mtc" type="checkbox"> Send MIDI Time Code</label>
-      <label class="field"><span>MTC output</span><select id="s-mtcout"></select></label>
-      <p class="hint">Other programs can also connect to <b>LTC-MTC:out</b> (commands) and
-        <b>LTC-MTC:mtc</b> with aconnect.</p>
-    </section>
-    <section class="card">
-      <h2>OSC targets</h2>
-      <div id="osc-targets" class="targets"></div>
-      <button id="add-target" class="small">+ Target</button>
-      <p class="hint">OSC commands pick a target by name. Renaming a target updates its commands.</p>
-    </section>
-    <section class="card">
-      <h2>Fired</h2>
-      <div id="log" class="log"><span class="t">nothing yet</span></div>
-    </section>
-  </aside>
+    </div>
+    <div id="src-mtc">
+      <label class="field"><span>MIDI input</span><select id="s-mtcin"></select></label>
+      <p class="hint">Quarter frames and Full Frame messages. The audio input is not used meanwhile.</p>
+    </div>
+    <div class="row2">
+      <label class="field"><span>Frame rate</span><select id="s-fps">
+        <option value="auto">Auto</option><option value="24">24</option><option value="25">25</option>
+        <option value="29.97df">29.97 drop</option><option value="30">30</option>
+      </select></label>
+      <label class="field"><span>Gap tolerance (frames)</span><input id="s-gap" type="number" min="1" max="30"></label>
+    </div>
+    <button id="refresh" class="small" type="button">Refresh devices</button>
+  </fieldset>
+  <fieldset class="lock card">
+    <h2>Outputs</h2>
+    <label class="field"><span>Commands: default MIDI output</span><select id="s-midi"></select></label>
+    <p class="hint">Each command can also pick its own output.</p>
+    <hr>
+    <label class="check"><input id="s-mtc" type="checkbox"> MIDI Time Code out</label>
+    <label class="field"><span>MTC output</span><select id="s-mtcout"></select></label>
+    <p id="mtcloop" class="hint warn" hidden></p>
+    <hr>
+    <label class="check"><input id="s-ltcout" type="checkbox"> LTC out</label>
+    <label class="field"><span>Audio output (ALSA)</span><select id="s-ltcdev"></select></label>
+    <div class="row2">
+      <label class="field"><span>Channel</span><select id="s-ltcchan"></select></label>
+      <label class="field"><span>Level (dBFS)</span><input id="s-ltclevel" type="number" min="-40" max="0" step="1"></label>
+    </div>
+    <p class="hint">The timecode in, from LTC or MTC, written as LTC: written ahead by the output's delay, so
+      it plays in time.</p>
+    <p class="hint">Other programs can also connect to <b>LTC-MTC:out</b> (commands) and
+      <b>LTC-MTC:mtc</b> with aconnect.</p>
+  </fieldset>
+  <fieldset class="lock card">
+    <h2>OSC targets</h2>
+    <div id="osc-targets" class="targets"></div>
+    <button id="add-target" class="small" type="button">+ Target</button>
+    <p class="hint">OSC commands pick a target by name. Renaming a target updates its commands.</p>
+  </fieldset>
 </main>
 <div id="toast"></div>
 
@@ -218,10 +323,14 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0 12px; }
 const $ = (id) => document.getElementById(id);
 let saved = null;      // config as on the server
 let cfg = null;        // config being edited
-let devices = { inputs: [], outputs: [] };
+let devices = { inputs: [], outputs: [], midi_inputs: [], audio_outputs: [] };
 let status = null;
 let lastFiredSeq = null;
+let lastConfigSeq = null;
 let idCounter = 0;
+let editing = false;
+let view = "cues";
+let shows = [];         // show names, for "Load show" commands
 
 const TC_RE = /^(\d{1,2})[:;.](\d{1,2})[:;.](\d{1,2})[:;.](\d{1,2})$/;
 const pad = (n) => String(n).padStart(2, "0");
@@ -267,55 +376,111 @@ function markDirty() {
   $("save").classList.toggle("primary", !!d);
 }
 
+/* ---------- views and edit mode ---------- */
+function setView(v) {
+  if (!["cues", "buttons", "settings"].includes(v)) v = "cues";
+  view = v;
+  for (const m of document.querySelectorAll("main[data-view]")) m.hidden = m.dataset.view !== v;
+  for (const a of document.querySelectorAll("nav.tabs a")) a.classList.toggle("on", a.dataset.tab === v);
+  if (cfg && v === "buttons") renderButtons();
+}
+window.addEventListener("hashchange", () => setView(location.hash.slice(1)));
+
+function setEditing(on) {
+  editing = on;
+  document.body.classList.toggle("editing", on);
+  for (const f of document.querySelectorAll("fieldset.lock")) f.disabled = !on;
+  const b = $("edit");
+  b.textContent = on ? "✓ Done" : "✎ Edit";
+  b.classList.toggle("on", on);
+  try { sessionStorage.setItem("ltc-mtc-edit", on ? "1" : ""); } catch (e) { /* private mode */ }
+  if (!on) { selPos = null; learning = false; }
+  if (cfg) { renderEvents(); renderButtons(); }
+}
+$("edit").onclick = async () => {
+  if (editing && isDirty()) {
+    if (!confirm("There are unsaved changes. Discard them and stop editing?\n(Cancel keeps editing; Save keeps the changes.)")) return;
+    await loadConfig();
+  }
+  setEditing(!editing);
+};
+
 /* ---------- settings ---------- */
 function opt(sel, value, label) {
   const o = document.createElement("option");
   o.value = value; o.textContent = label;
   sel.appendChild(o);
 }
-function renderSettings() {
-  const a = $("s-audio");
-  a.innerHTML = "";
+function fillAudio(sel, list, value, noneLabel) {
+  sel.innerHTML = "";
+  if (noneLabel) opt(sel, "", noneLabel);
   const names = new Set();
-  for (const d of devices.inputs) {
-    names.add(d.name);
-    opt(a, d.name, d.desc ? `${d.name} — ${d.desc}` : d.name);
-  }
-  if (!names.has(cfg.audio_device)) opt(a, cfg.audio_device, `${cfg.audio_device} (not found)`);
-  a.value = cfg.audio_device;
-
-  const c = $("s-chan");
-  c.innerHTML = "";
-  for (let i = 1; i <= Math.max(8, cfg.audio_channel); i++) opt(c, i, i === 1 ? "1 (left)" : i === 2 ? "2 (right)" : String(i));
-  c.value = cfg.audio_channel;
-
+  for (const d of list) { names.add(d.name); opt(sel, d.name, d.desc ? `${d.name} — ${d.desc}` : d.name); }
+  if (value && !names.has(value)) opt(sel, value, `${value} (not found)`);
+  sel.value = value;
+}
+function fillChannels(sel, value) {
+  sel.innerHTML = "";
+  for (let i = 1; i <= Math.max(8, value); i++) opt(sel, i, i === 1 ? "1 (left)" : i === 2 ? "2 (right)" : String(i));
+  sel.value = value;
+}
+function renderSettings() {
+  fillAudio($("s-audio"), devices.inputs, cfg.audio_device);
+  fillChannels($("s-chan"), cfg.audio_channel);
   const r = $("s-rate");
   if (![...r.options].some((o) => o.value == cfg.sample_rate)) opt(r, cfg.sample_rate, cfg.sample_rate + " Hz");
   r.value = cfg.sample_rate;
+  $("s-src-ltc").checked = cfg.tc_source !== "mtc";
+  $("s-src-mtc").checked = cfg.tc_source === "mtc";
+  $("src-ltc").hidden = cfg.tc_source === "mtc";
+  $("src-mtc").hidden = cfg.tc_source !== "mtc";
+  fillPorts($("s-mtcin"), cfg.mtc_input, "— choose a MIDI input —", devices.midi_inputs);
 
   fillPorts($("s-midi"), cfg.midi_output, "— none (aconnect LTC-MTC:out) —");
   fillPorts($("s-mtcout"), cfg.mtc_output || "", "— none (aconnect LTC-MTC:mtc) —");
   $("s-mtcout").disabled = !cfg.mtc_enabled;
+  $("s-mtc").checked = cfg.mtc_enabled;
+
+  $("s-ltcout").checked = cfg.ltc_out_enabled;
+  fillAudio($("s-ltcdev"), devices.audio_outputs, cfg.ltc_out_device, "— choose an audio output —");
+  fillChannels($("s-ltcchan"), cfg.ltc_out_channel);
+  $("s-ltclevel").value = cfg.ltc_out_level_db;
+  for (const id of ["s-ltcdev", "s-ltcchan", "s-ltclevel"]) $(id).disabled = !cfg.ltc_out_enabled;
 
   $("s-fps").value = cfg.fps_mode;
   $("s-gap").value = cfg.max_gap_frames;
-  $("s-mtc").checked = cfg.mtc_enabled;
+  checkLoop();
+}
+/** MTC in and MTC out on the same device: a MIDI thru there would feed the output back. */
+function checkLoop() {
+  const client = (p) => (p || "").split(":")[0];
+  const same = cfg.tc_source === "mtc" && cfg.mtc_enabled && cfg.mtc_input && client(cfg.mtc_input) === client(cfg.mtc_output);
+  $("mtcloop").hidden = !same;
+  $("mtcloop").textContent = same ? `MTC comes in and goes out on ${client(cfg.mtc_input)}: fine unless that device sends its input on (MIDI thru), which loops.` : "";
+}
+for (const id of ["s-src-ltc", "s-src-mtc"]) {
+  $(id).onchange = (e) => { cfg.tc_source = e.target.value; markDirty(); renderSettings(); };
 }
 $("s-audio").onchange = (e) => { cfg.audio_device = e.target.value; markDirty(); };
 $("s-chan").onchange = (e) => { cfg.audio_channel = +e.target.value; markDirty(); };
 $("s-rate").onchange = (e) => { cfg.sample_rate = +e.target.value; markDirty(); };
+$("s-mtcin").onchange = (e) => { cfg.mtc_input = e.target.value; markDirty(); checkLoop(); };
 $("s-midi").onchange = (e) => { cfg.midi_output = e.target.value; markDirty(); };
 $("s-fps").onchange = (e) => { cfg.fps_mode = e.target.value; markDirty(); renderEvents(); };
 $("s-gap").onchange = (e) => { cfg.max_gap_frames = Math.max(1, Math.min(30, +e.target.value || 4)); markDirty(); };
-$("s-mtc").onchange = (e) => { cfg.mtc_enabled = e.target.checked; $("s-mtcout").disabled = !cfg.mtc_enabled; markDirty(); };
-$("s-mtcout").onchange = (e) => { cfg.mtc_output = e.target.value; markDirty(); };
+$("s-mtc").onchange = (e) => { cfg.mtc_enabled = e.target.checked; $("s-mtcout").disabled = !cfg.mtc_enabled; markDirty(); checkLoop(); };
+$("s-mtcout").onchange = (e) => { cfg.mtc_output = e.target.value; markDirty(); checkLoop(); };
+$("s-ltcout").onchange = (e) => { cfg.ltc_out_enabled = e.target.checked; markDirty(); renderSettings(); };
+$("s-ltcdev").onchange = (e) => { cfg.ltc_out_device = e.target.value; markDirty(); };
+$("s-ltcchan").onchange = (e) => { cfg.ltc_out_channel = +e.target.value; markDirty(); };
+$("s-ltclevel").onchange = (e) => { cfg.ltc_out_level_db = Math.max(-40, Math.min(0, Number(e.target.value) || -10)); e.target.value = cfg.ltc_out_level_db; markDirty(); };
 
-/** Fills a select with the MIDI ports; a configured port that is not there stays, marked. */
-function fillPorts(sel, value, noneLabel) {
+/** Fills a select with MIDI ports; a configured port that is not there stays, marked. */
+function fillPorts(sel, value, noneLabel, list) {
   sel.innerHTML = "";
   opt(sel, "", noneLabel);
   const names = new Set();
-  for (const p of devices.outputs) { names.add(p.name); opt(sel, p.name, `${p.name}  [${p.addr}]`); }
+  for (const p of list || devices.outputs) { names.add(p.name); opt(sel, p.name, `${p.name}  [${p.addr}]`); }
   if (value && !names.has(value)) opt(sel, value, `${value} (not found)`);
   sel.value = value;
 }
@@ -323,10 +488,10 @@ $("refresh").onclick = loadDevices;
 
 async function loadDevices() {
   try { devices = await api("GET", "/api/devices"); } catch (e) { toast("devices: " + e.message, true); }
-  if (cfg) renderSettings();
+  if (cfg) { renderSettings(); if (editing) { renderEvents(); renderButtonEditor(); } }
 }
 
-/* ---------- events ---------- */
+/* ---------- commands (events and buttons) ---------- */
 function el(tag, props = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
@@ -355,46 +520,89 @@ function chSelect(value, onset) {
   s.onchange = () => { onset(+s.value); markDirty(); };
   return s;
 }
+function describeCmd(c) {
+  const out = c.output ? ` → ${c.output}` : "";
+  switch (c.type) {
+    case "cc": return `CC ch${c.channel} #${c.controller}=${c.value}${out}`;
+    case "pc": return `PC ch${c.channel} ${c.program}${out}`;
+    case "note": return `Note ch${c.channel} ${c.note} vel ${c.velocity}${out}`;
+    case "osc": return `OSC ${c.address}${(c.args || []).map((a) => " " + (a.type === "string" ? `"${a.value}"` : a.value)).join("")} → ${c.target}`;
+    case "cues": return `Cues ${c.action}`;
+    case "show": return `Load show "${c.name}"`;
+  }
+  return c.type;
+}
 
-function renderCmd(ev, c, idx) {
+const CMD_TYPES = [["cc", "Control Change"], ["pc", "Program Change"], ["note", "Note"], ["osc", "OSC"]];
+const BUTTON_TYPES = [["cues", "Cues start/stop"], ["show", "Load show"]];
+/** A command row; `owner.commands` holds it, `rr` redraws after a structural change. */
+function renderCmd(owner, c, idx, rr, extraTypes) {
   const row = el("div", { class: "cmd" });
   const type = el("select", { class: "type" });
-  opt(type, "cc", "Control Change");
-  opt(type, "pc", "Program Change");
-  opt(type, "osc", "OSC");
+  for (const [v, l] of CMD_TYPES.concat(extraTypes || [])) opt(type, v, l);
   type.value = c.type;
   type.onchange = () => {
     const ch = c.channel || 1;
     const output = c.output || "";
-    ev.commands[idx] = type.value === "cc" ? { type: "cc", channel: ch, controller: 0, value: 0, output }
-      : type.value === "pc" ? { type: "pc", channel: ch, program: 0, output } : newOsc(ev);
-    markDirty(); renderEvents();
+    owner.commands[idx] = newCmd(owner, type.value, ch, output);
+    markDirty(); rr();
   };
+  const del = el("button", { class: "icon", title: "Remove command", onclick: () => { owner.commands.splice(idx, 1); markDirty(); rr(); } }, "✕");
   row.append(type);
-  if (c.type === "osc") return renderOsc(ev, c, idx, row);
+  if (c.type === "osc") return renderOsc(owner, c, idx, row, rr, del);
+  if (c.type === "cues") {
+    const a = el("select", { title: "Start, stop or toggle the cues" });
+    for (const [v, l] of [["toggle", "toggle"], ["start", "start"], ["stop", "stop"]]) opt(a, v, l);
+    a.value = c.action;
+    a.onchange = () => { c.action = a.value; markDirty(); };
+    row.append(a, del);
+    return row;
+  }
+  if (c.type === "show") {
+    const s = el("select", { class: "out", title: "Show to load" });
+    for (const n of shows) opt(s, n, n);
+    if (!shows.includes(c.name)) opt(s, c.name, c.name ? `${c.name} (not on the device)` : "— no shows saved yet —");
+    s.value = c.name;
+    s.onchange = () => { c.name = s.value; markDirty(); };
+    row.append(s, del);
+    return row;
+  }
   row.append(el("label", {}, "Ch", chSelect(c.channel, (v) => (c.channel = v))));
   if (c.type === "cc") {
     row.append(el("label", {}, "CC#", numInput(c.controller, 0, 127, (v) => (c.controller = v), "Controller number 0-127")),
       el("label", {}, "Value", numInput(c.value, 0, 127, (v) => (c.value = v), "Value 0-127")));
+  } else if (c.type === "note") {
+    row.append(el("label", {}, "Note", numInput(c.note, 0, 127, (v) => (c.note = v), "Note 0-127 (60 = middle C)")),
+      el("label", {}, "Vel", numInput(c.velocity, 0, 127, (v) => (c.velocity = v), "Velocity 0-127 (0 = note off)")));
   } else {
     row.append(el("label", {}, "Program", numInput(c.program, 0, 127, (v) => (c.program = v), "Program 0-127 (shown as 1-128 on many devices)")));
   }
   const out = el("select", { class: "out", title: "MIDI output" });
   fillPorts(out, c.output || "", "Default output");
   out.onchange = () => { c.output = out.value; markDirty(); };
-  row.append(el("label", {}, "→", out));
-  row.append(el("button", { class: "icon", title: "Remove command", onclick: () => { ev.commands.splice(idx, 1); markDirty(); renderEvents(); } }, "✕"));
+  row.append(el("label", {}, "→", out), del);
   return row;
+}
+function newCmd(owner, type, ch, output) {
+  ch = ch || lastCh(owner); output = output ?? lastOut(owner);
+  switch (type) {
+    case "cc": return { type: "cc", channel: ch, controller: 0, value: 127, output };
+    case "pc": return { type: "pc", channel: ch, program: 0, output };
+    case "note": return { type: "note", channel: ch, note: 60, velocity: 127, output };
+    case "cues": return { type: "cues", action: "toggle" };
+    case "show": return { type: "show", name: shows[0] || "" };
+  }
+  return newOsc(owner);
 }
 
 const OSC_ADDR_RE = /^\/[!-~]*$/;
 const oscAddrOk = (a) => OSC_ADDR_RE.test(a) && !/[#*,?\[\]{}]/.test(a);
-function newOsc(ev) {
-  const last = [...ev.commands].reverse().find((c) => c.type === "osc");
+function newOsc(owner) {
+  const last = [...owner.commands].reverse().find((c) => c.type === "osc");
   const target = last ? last.target : cfg.osc_targets.length ? cfg.osc_targets[0].name : "";
   return { type: "osc", target, address: "/", args: [] };
 }
-function renderOsc(ev, c, idx, row) {
+function renderOsc(owner, c, idx, row, rr, del) {
   const tgt = el("select", { class: "out", title: "OSC target" });
   const names = cfg.osc_targets.map((t) => t.name);
   if (!names.length) opt(tgt, "", "— add a target in Settings —");
@@ -402,26 +610,26 @@ function renderOsc(ev, c, idx, row) {
   if (c.target && !names.includes(c.target)) opt(tgt, c.target, `${c.target} (missing)`);
   tgt.value = c.target;
   tgt.classList.toggle("bad", !names.includes(c.target));
-  tgt.onchange = () => { c.target = tgt.value; markDirty(); renderEvents(); };
+  tgt.onchange = () => { c.target = tgt.value; markDirty(); rr(); };
   const addr = el("input", { class: "addr", value: c.address, placeholder: "/cue/1/go", spellcheck: false, title: "OSC address" });
   addr.classList.toggle("bad", !oscAddrOk(c.address));
   addr.oninput = () => { c.address = addr.value.trim(); addr.classList.toggle("bad", !oscAddrOk(c.address)); markDirty(); };
   row.append(el("label", {}, "→", tgt), addr);
   const args = el("span", { class: "args" });
-  c.args.forEach((a, i) => args.append(renderArg(c, a, i)));
+  c.args.forEach((a, i) => args.append(renderArg(c, a, i, rr)));
   row.append(args,
-    el("button", { class: "small", title: "Add an argument", onclick: () => { c.args.push({ type: "int", value: 0 }); markDirty(); renderEvents(); } }, "+ arg"),
-    el("button", { class: "icon", title: "Remove command", onclick: () => { ev.commands.splice(idx, 1); markDirty(); renderEvents(); } }, "✕"));
+    el("button", { class: "small", title: "Add an argument", onclick: () => { c.args.push({ type: "int", value: 0 }); markDirty(); rr(); } }, "+ arg"),
+    del);
   return row;
 }
-function renderArg(c, a, i) {
+function renderArg(c, a, i, rr) {
   const t = el("select", { class: "atype", title: "Argument type" });
   for (const [v, l] of [["int", "int"], ["float", "float"], ["string", "string"], ["bool", "bool"]]) opt(t, v, l);
   t.value = a.type;
   t.onchange = () => {
     c.args[i] = { type: t.value, value: t.value === "string" ? String(a.value ?? "") : t.value === "bool" ? !!a.value : Number(a.value) || 0 };
     if (t.value === "int") c.args[i].value = Math.trunc(c.args[i].value);
-    markDirty(); renderEvents();
+    markDirty(); rr();
   };
   let v;
   if (a.type === "bool") {
@@ -444,7 +652,22 @@ function renderArg(c, a, i) {
     };
   }
   return el("span", { class: "arg" }, t, v,
-    el("button", { class: "icon", title: "Remove argument", onclick: () => { c.args.splice(i, 1); markDirty(); renderEvents(); } }, "✕"));
+    el("button", { class: "icon", title: "Remove argument", onclick: () => { c.args.splice(i, 1); markDirty(); rr(); } }, "✕"));
+}
+function lastMidi(owner) { return [...owner.commands].reverse().find((c) => ["cc", "pc", "note"].includes(c.type)); }
+function lastOut(owner) { const c = lastMidi(owner); return c ? c.output || "" : ""; }
+function lastCh(owner) { const c = lastMidi(owner); return c ? c.channel : 1; }
+function cmdAddRow(owner, rr, extra) {
+  const add = (type, label) => el("button", { class: "small", type: "button", onclick: () => { owner.commands.push(newCmd(owner, type)); markDirty(); rr(); } }, label);
+  const row = el("div", { class: "cmd-add" }, add("cc", "+ CC"), add("pc", "+ PC"), add("note", "+ Note"), add("osc", "+ OSC"));
+  if (extra) row.append(add("cues", "+ Cues start/stop"), add("show", "+ Load show"));
+  return row;
+}
+async function sendNow(commands, what) {
+  const savedTargets = new Set(((saved && saved.osc_targets) || []).map((t) => t.name));
+  if (commands.some((c) => c.type === "osc" && !savedTargets.has(c.target))) return toast("Save first: the OSC target is new or changed", true);
+  try { await api("POST", "/api/fire", { commands }); toast("Sent: " + what); }
+  catch (e) { toast(e.message, true); }
 }
 
 /* ---------- OSC targets ---------- */
@@ -460,7 +683,7 @@ function renderTargets() {
       if (!n || cfg.osc_targets.some((o, j) => j !== i && o.name === n)) { name.classList.add("bad"); return; }
       name.classList.remove("bad");
       t.name = n;
-      for (const ev of cfg.events) for (const c of ev.commands) if (c.type === "osc" && c.target === old) c.target = n;
+      for (const owner of cfg.events.concat(cfg.buttons)) for (const c of owner.commands) if (c.type === "osc" && c.target === old) c.target = n;
       markDirty(); renderEvents();
     };
     const host = el("input", { value: t.host, placeholder: "Host or IP", title: "Host", spellcheck: false });
@@ -476,9 +699,9 @@ function renderTargets() {
     proto.value = t.protocol || "udp";
     proto.onchange = () => { t.protocol = proto.value; markDirty(); };
     const stat = el("div", { class: "tstat", "data-target": t.name }, el("span", {}, ""),
-      el("button", { class: "icon", title: "Delete target", onclick: () => {
-        const used = cfg.events.some((ev) => ev.commands.some((c) => c.type === "osc" && c.target === t.name));
-        if (used && !confirm(`Events use "${t.name}". Delete it anyway? (Their OSC commands must then get another target.)`)) return;
+      el("button", { class: "icon", type: "button", title: "Delete target", onclick: () => {
+        const used = cfg.events.concat(cfg.buttons).some((o) => o.commands.some((c) => c.type === "osc" && c.target === t.name));
+        if (used && !confirm(`Cues or buttons use "${t.name}". Delete it anyway? (Their OSC commands must then get another target.)`)) return;
         cfg.osc_targets.splice(i, 1); markDirty(); renderTargets(); renderEvents();
       } }, "✕"));
     box.append(el("div", { class: "target" }, name, host, port, proto, stat));
@@ -502,16 +725,33 @@ function renderTargetStatus(s) {
   }
 }
 
+/* ---------- cues ---------- */
 function renderEvents() {
   const box = $("events");
   box.innerHTML = "";
   if (!cfg.events.length) {
-    box.append(el("div", { class: "empty" }, "No events yet. Add one, or use “+ At current TC” while the timecode runs."));
+    box.append(el("div", { class: "empty" }, editing ? "No events yet. Add one, or use “+ At current TC” while the timecode runs."
+      : "No cues. Switch on ✎ Edit to add some."));
     return;
   }
   const curKey = status && status.tc && TC_RE.test(status.tc) ? tcKey(status.tc) : null;
   const nextId = status && status.next_event ? status.next_event.id : null;
+  const rr = renderEvents;
   for (const ev of cfg.events) {
+    const cls = ["ev"];
+    if (!ev.enabled) cls.push("disabled");
+    if (ev.id === nextId) cls.push("next");
+    if (curKey != null && tcKey(ev.time) <= curKey) cls.push("passed");
+    if (!editing) {
+      // The overview: read only.
+      cls.push("ro");
+      const sum = ev.commands.map(describeCmd).join(" · ") || "no commands";
+      box.append(el("div", { class: cls.join(" "), "data-id": ev.id },
+        el("span", { class: "ev-time" }, ev.time),
+        el("span", { class: "ev-name" }, ev.name || "—"),
+        el("span", { class: "cmdsum", title: sum }, sum)));
+      continue;
+    }
     const time = el("input", { class: "ev-time", value: ev.time, title: "HH:MM:SS:FF", spellcheck: false, inputMode: "numeric" });
     time.oninput = () => {
       const n = normTc(time.value);
@@ -526,29 +766,18 @@ function renderEvents() {
     name.oninput = () => { ev.name = name.value; markDirty(); };
     const en = el("input", { type: "checkbox", checked: ev.enabled, title: "Enabled" });
     en.onchange = () => { ev.enabled = en.checked; markDirty(); renderEvents(); };
-    const cls = ["ev"];
-    if (!ev.enabled) cls.push("disabled");
-    if (ev.id === nextId) cls.push("next");
-    if (curKey != null && tcKey(ev.time) <= curKey) cls.push("passed");
     const card = el("div", { class: cls.join(" "), "data-id": ev.id },
       el("div", { class: "ev-head" }, en, time, name,
-        el("button", { class: "small", title: "Send this event's commands now", onclick: () => testEvent(ev) }, "▶ Test"),
+        el("button", { class: "small", title: "Send this event's commands now", onclick: () => sendNow(ev.commands, ev.name || ev.time) }, "▶ Test"),
         el("button", { class: "small", title: "Duplicate", onclick: () => dupEvent(ev) }, "Duplicate"),
         el("button", { class: "icon", title: "Delete event", onclick: () => { cfg.events = cfg.events.filter((e) => e !== ev); markDirty(); renderEvents(); } }, "✕")));
     const cmds = el("div", { class: "cmds" });
-    ev.commands.forEach((c, i) => cmds.append(renderCmd(ev, c, i)));
+    ev.commands.forEach((c, i) => cmds.append(renderCmd(ev, c, i, rr)));
     if (!ev.commands.length) cmds.append(el("span", { class: "hint" }, "No commands."));
-    card.append(cmds,
-      el("div", { class: "cmd-add" },
-        el("button", { class: "small", onclick: () => { ev.commands.push({ type: "cc", channel: lastCh(ev), controller: 0, value: 127, output: lastOut(ev) }); markDirty(); renderEvents(); } }, "+ CC"),
-        el("button", { class: "small", onclick: () => { ev.commands.push({ type: "pc", channel: lastCh(ev), program: 0, output: lastOut(ev) }); markDirty(); renderEvents(); } }, "+ PC"),
-        el("button", { class: "small", onclick: () => { ev.commands.push(newOsc(ev)); markDirty(); renderEvents(); } }, "+ OSC")));
+    card.append(cmds, cmdAddRow(ev, rr, false));
     box.append(card);
   }
 }
-function lastMidi(ev) { return [...ev.commands].reverse().find((c) => c.type !== "osc"); }
-function lastOut(ev) { const c = lastMidi(ev); return c ? c.output || "" : ""; }
-function lastCh(ev) { const c = lastMidi(ev); return c ? c.channel : 1; }
 function sortEvents() { cfg.events.sort((a, b) => tcKey(a.time) - tcKey(b.time)); }
 
 function addEvent(time) {
@@ -560,12 +789,6 @@ function dupEvent(ev) {
   c.id = newId(); c.name = ev.name ? ev.name + " copy" : "";
   cfg.events.push(c); sortEvents(); markDirty(); renderEvents();
 }
-async function testEvent(ev) {
-  const savedTargets = new Set(((saved && saved.osc_targets) || []).map((t) => t.name));
-  if (ev.commands.some((c) => c.type === "osc" && !savedTargets.has(c.target))) return toast("Save first: the OSC target is new or changed", true);
-  try { await api("POST", "/api/fire", { commands: ev.commands }); toast("Sent: " + (ev.name || ev.time)); }
-  catch (e) { toast(e.message, true); }
-}
 $("add").onclick = () => {
   const last = cfg.events.length ? cfg.events[cfg.events.length - 1].time : "01:00:00:00";
   addEvent(last);
@@ -576,11 +799,191 @@ $("addnow").onclick = () => {
   addEvent(t);
 };
 
+/* ---------- buttons ---------- */
+let selPos = null;       // the button place being edited
+let learning = false;    // waiting for a keyboard key
+let learnSeq = null;
+const GPIO_PINS = { 4: 7, 17: 11, 27: 13, 22: 15, 5: 29, 6: 31, 13: 33, 19: 35, 26: 37, 18: 12, 23: 16, 24: 18, 25: 22,
+  12: 32, 16: 36, 20: 38, 21: 40, 2: 3, 3: 5, 10: 19, 9: 21, 11: 23, 8: 24, 7: 26, 0: 27, 1: 28 };
+const FEEDBACKS = [["", "none"], ["cues_active", "while cues are active"], ["cues_stopped", "while cues are stopped"],
+  ["running", "while timecode runs"], ["stopped", "while timecode is stopped"]];
+const VARS = ["tc", "show", "cues", "next", "next_time", "next_in", "fps", "source"];
+
+function gridSize() {
+  const d = status && status.deck;
+  const cols = d ? d.cols : cfg.button_cols;
+  let rows = d ? d.rows : cfg.button_rows;
+  const maxPos = Math.max(-1, ...cfg.buttons.map((b) => b.pos));
+  rows = Math.max(rows, Math.ceil((maxPos + 1) / cols));
+  return { cols, rows };
+}
+function fmtSecShort(s) {
+  if (s < 60) return s.toFixed(1) + "s";
+  if (s < 3600) return `${Math.floor(s / 60)}:${pad(Math.floor(s % 60))}`;
+  return `${Math.floor(s / 3600)}:${pad(Math.floor(s % 3600 / 60))}:${pad(Math.floor(s % 60))}`;
+}
+/** The label with its variables, as the Stream Deck shows it. */
+function labelText(label) {
+  if (!label.includes("$(")) return label;
+  const s = status || {};
+  const n = s.next_event;
+  const v = { tc: s.tc || "--:--:--:--", show: s.show || "–", cues: s.armed ? "ACTIVE" : "STOPPED",
+    next: n ? n.name || n.time : "–", next_time: n ? n.time : "–", next_in: n ? fmtSecShort(n.seconds) : "–",
+    fps: s.fps || "--", source: (s.tc_source || "ltc").toUpperCase() };
+  return label.replace(/\$\((\w+)\)/g, (m, k) => (k in v ? v[k] : m));
+}
+function feedbackOn(b) {
+  const s = status || {};
+  return { cues_active: !!s.armed, cues_stopped: !s.armed, running: !!s.running, stopped: !s.running }[b.feedback] || false;
+}
+function renderButtons() {
+  if (!cfg) return;
+  const { cols, rows } = gridSize();
+  const g = $("grid");
+  g.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+  g.innerHTML = "";
+  for (let pos = 0; pos < cols * rows; pos++) {
+    const b = cfg.buttons.find((x) => x.pos === pos);
+    const k = el("div", { class: "key" + (b ? "" : " empty") + (editing && pos === selPos ? " sel" : ""), "data-pos": pos });
+    if (b) {
+      k.dataset.id = b.id;
+      fillKey(k, b);
+    } else if (editing) {
+      k.textContent = "+";
+    }
+    k.onclick = () => clickKey(pos);
+    g.append(k);
+  }
+  renderButtonEditor();
+}
+function fillKey(k, b) {
+  k.style.background = feedbackOn(b) ? b.feedback_color : b.color;
+  k.style.color = b.text_color;
+  k.textContent = labelText(b.label);
+  const trig = [b.key && "⌨ " + b.key, b.gpio != null && "GPIO " + b.gpio].filter(Boolean).join(" · ");
+  if (trig) k.append(el("small", {}, trig));
+}
+/** Live labels and feedback without rebuilding the grid. */
+function updateKeys() {
+  for (const k of document.querySelectorAll("#grid .key[data-id]")) {
+    const b = cfg.buttons.find((x) => x.id === k.dataset.id);
+    if (b) fillKey(k, b);
+  }
+}
+async function clickKey(pos) {
+  const b = cfg.buttons.find((x) => x.pos === pos);
+  if (!editing) {
+    if (!b) return;
+    if (saved && !saved.buttons.some((x) => x.id === b.id)) return toast("Save first", true);
+    try { await api("POST", "/api/press", { id: b.id }); } catch (e) { toast(e.message, true); }
+    return;
+  }
+  if (!b) {
+    cfg.buttons.push({ id: newId(), pos, label: "", color: "#202020", text_color: "#ffffff", feedback: "", feedback_color: "#c0392b",
+      key: "", gpio: null, commands: [] });
+    cfg.buttons.sort((a, c) => a.pos - c.pos);
+    markDirty();
+  }
+  selPos = pos;
+  learning = false;
+  renderButtons();
+}
+function renderButtonEditor() {
+  const box = $("bedit");
+  if (!box || !cfg) return;
+  box.innerHTML = "";
+  const b = cfg.buttons.find((x) => x.pos === selPos);
+  $("bedit-title").textContent = b ? `Button ${b.pos + 1}` : "Button";
+  if (!editing || !b) { box.append(el("p", { class: "hint" }, "Click a button to edit it, or an empty place to add one.")); return; }
+  const rr = () => { renderButtons(); };
+  const label = el("textarea", { rows: 3, value: b.label, placeholder: "Label (a line break starts a new line)" });
+  label.oninput = () => { b.label = label.value; markDirty(); updateKeys(); };
+  const vars = el("div", { class: "vars" }, ...VARS.map((v) => el("button", { type: "button", title: "Insert", onclick: () => {
+    const p = label.selectionStart ?? label.value.length;
+    label.value = label.value.slice(0, p) + `$(${v})` + label.value.slice(label.selectionEnd ?? p);
+    label.dispatchEvent(new Event("input")); label.focus();
+  } }, `$(${v})`)));
+  const color = (prop, title) => {
+    const i = el("input", { type: "color", value: b[prop], title });
+    i.oninput = () => { b[prop] = i.value; markDirty(); updateKeys(); };
+    return el("label", {}, title, i);
+  };
+  const fb = el("select", {});
+  for (const [v, l] of FEEDBACKS) opt(fb, v, l);
+  fb.value = b.feedback;
+  fb.onchange = () => { b.feedback = fb.value; markDirty(); updateKeys(); };
+  const place = el("select", {});
+  const { cols, rows } = gridSize();
+  for (let p = 0; p < cols * rows; p++) {
+    const other = cfg.buttons.find((x) => x.pos === p && x !== b);
+    opt(place, p, `${p + 1} (row ${Math.floor(p / cols) + 1}, column ${p % cols + 1})${other ? " — swap" : ""}`);
+  }
+  place.value = b.pos;
+  place.onchange = () => {
+    const p = +place.value, other = cfg.buttons.find((x) => x.pos === p && x !== b);
+    if (other) other.pos = b.pos;
+    b.pos = p; selPos = p;
+    cfg.buttons.sort((a, c) => a.pos - c.pos);
+    markDirty(); rr();
+  };
+  const key = el("input", { value: b.key, placeholder: "none", spellcheck: false, title: "Key name, e.g. KP1, F5, A" });
+  key.oninput = () => { b.key = key.value.trim().toUpperCase(); markDirty(); };
+  key.onchange = () => { key.value = b.key; rr(); };
+  const learn = el("button", { type: "button", class: learning ? "learning" : "", title: "Press a key on a keyboard connected to the Pi" },
+    learning ? "Press a key…" : "Learn");
+  learn.onclick = () => { learning = !learning; learnSeq = status ? status.last_key_seq : 0; renderButtonEditor(); };
+  const gpio = el("select", {});
+  opt(gpio, "", "none");
+  for (const [g, pin] of Object.entries(GPIO_PINS).sort((a, c) => a[0] - c[0])) opt(gpio, g, `GPIO ${g} (pin ${pin})`);
+  gpio.value = b.gpio == null ? "" : String(b.gpio);
+  gpio.onchange = () => { b.gpio = gpio.value === "" ? null : +gpio.value; markDirty(); rr(); };
+  const cmds = el("div", { class: "cmds", style: "margin-left:0" });
+  b.commands.forEach((c, i) => cmds.append(renderCmd(b, c, i, rr, BUTTON_TYPES)));
+  if (!b.commands.length) cmds.append(el("span", { class: "hint" }, "No commands."));
+  const add = cmdAddRow(b, rr, true);
+  add.style.marginLeft = "0";
+  box.append(
+    el("label", { class: "field" }, el("span", {}, "Label"), label, vars),
+    el("div", { class: "colors" }, color("color", "Colour"), color("text_color", "Text")),
+    el("div", { class: "row2" }, el("label", { class: "field" }, el("span", {}, "Other colour…"), fb),
+      el("div", { class: "colors" }, color("feedback_color", "…this colour"))),
+    el("label", { class: "field" }, el("span", {}, "Place (Stream Deck key)"), place),
+    el("div", { class: "row2" },
+      el("label", { class: "field" }, el("span", {}, "Keyboard key"), el("div", { class: "keyrow" }, key, learn)),
+      el("label", { class: "field" }, el("span", {}, "GPIO button (to ground)"), gpio)),
+    el("hr"), el("div", { class: "field" }, el("span", {}, "Commands"), cmds, add),
+    el("hr"),
+    el("div", { class: "dlg-foot" },
+      el("button", { type: "button", onclick: () => sendNow(b.commands, b.label || `button ${b.pos + 1}`) }, "▶ Test"),
+      el("span", { class: "spacer" }),
+      el("button", { type: "button", class: "icon", title: "Delete this button", onclick: () => {
+        cfg.buttons = cfg.buttons.filter((x) => x !== b); selPos = null; markDirty(); rr();
+      } }, "✕ Delete")));
+}
+function renderSurface() {
+  const d = status && status.deck;
+  $("s-cols").value = cfg.button_cols; $("s-rows").value = cfg.button_rows;
+  $("s-cols").disabled = $("s-rows").disabled = !!d;
+  $("gridhint").textContent = d ? `Set by the ${d.model} (${d.cols} × ${d.rows}).` : "The grid when no Stream Deck is connected; a connected one sets its own.";
+  $("s-bright").value = cfg.deck_brightness; $("s-bright-v").textContent = cfg.deck_brightness + " %";
+  $("s-grab").checked = cfg.keyboard_grab;
+}
+$("s-cols").onchange = (e) => { cfg.button_cols = Math.max(1, Math.min(16, +e.target.value || 5)); markDirty(); renderButtons(); };
+$("s-rows").onchange = (e) => { cfg.button_rows = Math.max(1, Math.min(16, +e.target.value || 3)); markDirty(); renderButtons(); };
+$("s-bright").oninput = (e) => { cfg.deck_brightness = +e.target.value; $("s-bright-v").textContent = cfg.deck_brightness + " %"; markDirty(); };
+$("s-grab").onchange = (e) => { cfg.keyboard_grab = e.target.checked; markDirty(); };
+
 /* ---------- save / load ---------- */
 async function loadConfig() {
   saved = await api("GET", "/api/config");
   cfg = JSON.parse(JSON.stringify(saved));
-  renderSettings(); renderTargets(); renderEvents(); markDirty();
+  renderAll();
+}
+function renderAll() {
+  renderSettings(); renderTargets(); renderEvents(); renderButtons(); renderSurface(); markDirty();
+}
+async function loadShowNames() {
+  try { shows = (await api("GET", "/api/shows")).shows.map((s) => s.name); } catch (e) { /* offline */ }
 }
 let currentShow = null;
 function setShow(name) {
@@ -590,9 +993,11 @@ function setShow(name) {
 function checkEdits() {
   for (const ev of cfg.events) if (!normTc(ev.time)) return `Bad time ${ev.time}`;
   for (const t of cfg.osc_targets) if (!t.name || !t.host) return "Every OSC target needs a name and a host";
-  for (const ev of cfg.events) for (const c of ev.commands) {
-    if (c.type === "osc" && !oscAddrOk(c.address)) return `Bad OSC address "${c.address}" (${ev.time})`;
+  for (const o of cfg.events.concat(cfg.buttons)) for (const c of o.commands) {
+    if (c.type === "osc" && !oscAddrOk(c.address)) return `Bad OSC address "${c.address}"`;
+    if (c.type === "show" && !c.name) return "A Load show command has no show";
   }
+  if (cfg.ltc_out_enabled && !cfg.ltc_out_device) return "LTC out: choose an audio output";
   return null;
 }
 /** Makes the edits active (and stores them as the device's active config). */
@@ -602,7 +1007,8 @@ async function apply() {
   if (!isDirty()) return;
   saved = await api("PUT", "/api/config", cfg);
   cfg = JSON.parse(JSON.stringify(saved));
-  renderSettings(); renderTargets(); renderEvents(); markDirty();
+  // Buttons get their final ids from the device: keep the same one selected.
+  renderAll();
 }
 async function save() {
   if (!currentShow) return saveAs();
@@ -623,6 +1029,7 @@ async function saveAs() {
       await api("POST", "/api/shows/save", { name, overwrite: true });
     }
     setShow(name);
+    loadShowNames();
     toast(`Saved as "${name}"`);
   } catch (e) { toast("Not saved: " + e.message, true); }
 }
@@ -652,24 +1059,27 @@ function askName(title, value, okLabel) {
 async function openLoad() {
   let list;
   try { list = await api("GET", "/api/shows"); } catch (e) { return toast(e.message, true); }
+  shows = list.shows.map((s) => s.name);
   const d = $("dlg");
   d.innerHTML = "";
   const rows = el("div", { class: "dlg-list" });
-  if (!list.shows.length) rows.append(el("p", { class: "hint" }, "No shows on this device yet. Use “Save as…” or upload a show file."));
+  if (!list.shows.length) rows.append(el("p", { class: "hint" }, "No shows on this device yet. Use ✎ Edit, then “Save as…”, or upload a show file."));
   for (const sh of list.shows) {
     const when = sh.modified ? new Date(sh.modified).toLocaleString() : "";
-    rows.append(el("div", { class: "dlg-row" + (sh.name === list.current ? " cur" : "") },
+    const row = el("div", { class: "dlg-row" + (sh.name === list.current ? " cur" : "") },
       el("span", { class: "nm", title: sh.name }, sh.name + (sh.name === list.current ? "  (current)" : "")),
       el("span", { class: "meta" }, `${sh.events} cues · ${when}`),
       el("button", { class: "small primary", onclick: () => loadShow(sh.name) }, "Load"),
-      el("button", { class: "small", title: "Download the show file", onclick: () => downloadShow(sh.name) }, "⇩"),
-      el("button", { class: "icon", title: "Delete", onclick: () => deleteShow(sh.name) }, "✕")));
+      el("button", { class: "small", title: "Download the show file", onclick: () => downloadShow(sh.name) }, "⇩"));
+    if (editing) row.append(el("button", { class: "icon", title: "Delete", onclick: () => deleteShow(sh.name) }, "✕"));
+    rows.append(row);
   }
   const up = el("input", { type: "file", accept: "application/json,.json", hidden: true });
   up.onchange = () => { const f = up.files[0]; if (f) uploadShow(f); };
-  d.append(el("h3", {}, "Shows on this device"), rows,
-    el("div", { class: "dlg-foot" }, up, el("button", { onclick: () => up.click() }, "Upload show file…"),
-      el("span", { class: "spacer" }), el("button", { onclick: () => d.close() }, "Close")));
+  const foot = el("div", { class: "dlg-foot" }, up);
+  if (editing) foot.append(el("button", { onclick: () => up.click() }, "Upload show file…"));
+  foot.append(el("span", { class: "spacer" }), el("button", { onclick: () => d.close() }, "Close"));
+  d.append(el("h3", {}, "Shows on this device"), rows, foot);
   d.onclose = null;
   if (!d.open) d.showModal();
 }
@@ -740,7 +1150,7 @@ $("arm").onclick = async () => {
 };
 $("revert").onclick = () => { if (!isDirty() || confirm("Discard unsaved changes?")) loadConfig(); };
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "s" && editing) { e.preventDefault(); save(); }
 });
 window.addEventListener("beforeunload", (e) => { if (isDirty()) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -787,20 +1197,35 @@ function setBadge(id, text, kind) {
 function renderStatus(s) {
   if (s.armed !== armed) renderArm(s.armed);
   if ((s.show || null) !== currentShow) setShow(s.show);
+  const mtcIn = s.tc_source === "mtc";
+  const outs = [s.mtc_port && saved && saved.mtc_enabled ? "MTC" : null, saved && saved.ltc_out_enabled ? "LTC" : null].filter(Boolean);
+  $("title").textContent = (mtcIn ? "MTC" : "LTC") + " → " + (outs.length ? outs.join(" + ") : "cues");
   const tc = $("tc");
   tc.textContent = s.tc;
   tc.classList.toggle("stopped", !s.running);
-  const sig = s.level_db > -50;
-  if (!s.audio_ok) setBadge("b-state", "audio error", "bad");
-  else if (s.running) setBadge("b-state", "LTC locked", "ok");
-  else if (sig) setBadge("b-state", s.frames_decoded ? "stopped" : "signal, no LTC", "warn");
-  else setBadge("b-state", "no signal", "");
+  setBadge("b-src", mtcIn ? "MTC in" + (s.mtc_in_port ? " ← " + s.mtc_in_port : "") : "LTC in", "");
+  $("meterrow").hidden = mtcIn;
+  if (mtcIn) {
+    if (s.mtc_in_error) setBadge("b-state", "MTC input: error", "bad");
+    else if (s.running) setBadge("b-state", "MTC locked", "ok");
+    else setBadge("b-state", s.mtc_in_quarter_frames ? "stopped" : "no MTC", s.mtc_in_quarter_frames ? "warn" : "");
+  } else {
+    const sig = s.level_db > -50;
+    if (!s.audio_ok) setBadge("b-state", "audio error", "bad");
+    else if (s.running) setBadge("b-state", "LTC locked", "ok");
+    else if (sig) setBadge("b-state", s.frames_decoded ? "stopped" : "signal, no LTC", "warn");
+    else setBadge("b-state", "no signal", "");
+  }
   setBadge("b-fps", (s.fps || "--") + " fps" + (cfg && cfg.fps_mode !== "auto" ? " (fixed)" : ""), "");
   setBadge("b-dir", s.running ? (s.reverse ? "◀ reverse" : "▶ forward") : "–", s.running && s.reverse ? "warn" : "");
   setBadge("b-speed", s.running ? `speed ${(s.speed * 100).toFixed(1)} %` : "speed –", s.running && Math.abs(s.speed - 1) > 0.02 ? "warn" : "");
   setBadge("b-midi", s.midi_port ? "Commands → " + s.midi_port : "Commands: no default output", !s.midi_ok ? "bad" : s.midi_port ? "ok" : "");
   const mtcOn = saved && saved.mtc_enabled;
-  setBadge("b-mtc", !mtcOn ? "MTC off" : s.mtc_port ? "MTC → " + s.mtc_port : "MTC: no output", mtcOn && s.mtc_port && s.running ? "ok" : "");
+  setBadge("b-mtc", !mtcOn ? "MTC out off" : s.mtc_port ? "MTC out → " + s.mtc_port : "MTC out: no output", mtcOn && s.mtc_port && s.running ? "ok" : "");
+  const ltcOn = saved && saved.ltc_out_enabled;
+  $("b-ltcout").hidden = !ltcOn;
+  if (ltcOn) setBadge("b-ltcout", s.ltc_out_error ? "LTC out: error" : "LTC out → " + (s.ltc_out_port || "…"),
+    s.ltc_out_error ? "bad" : s.ltc_out_running ? "ok" : "");
   const db = s.level_db;
   $("meter").style.width = (100 - Math.max(0, Math.min(100, (db + 60) / 60 * 100))) + "%";
   $("db").textContent = db <= -119 ? "-inf dB" : db.toFixed(1) + " dB";
@@ -808,18 +1233,43 @@ function renderStatus(s) {
   $("next").innerHTML = n ? `Next: <b>${esc(n.name || "event")}</b> at <b>${n.time}</b> in ${fmtSec(n.seconds)}` : "&nbsp;";
   const osc = s.osc || [];
   const oscBad = osc.filter((t) => t.error);
-  const b = $("b-osc");
-  b.hidden = !osc.length;
+  $("b-osc").hidden = !osc.length;
   setBadge("b-osc", oscBad.length ? `OSC: ${oscBad.length} of ${osc.length} targets failing` : `OSC: ${osc.length} target${osc.length > 1 ? "s" : ""}`, oscBad.length ? "bad" : "ok");
   renderTargetStatus(s);
-  const alerts = [s.audio_error, s.midi_error, ...oscBad.map((t) => `OSC ${t.name}: ${t.error}`)].filter(Boolean);
+  const alerts = [mtcIn ? s.mtc_in_error : s.audio_error, s.midi_error, ltcOn ? s.ltc_out_error : null,
+    ...oscBad.map((t) => `OSC ${t.name}: ${t.error}`)].filter(Boolean);
   $("alerts").textContent = alerts.join(" · ");
+
+  // Buttons page
+  const d = s.deck;
+  setBadge("b-deck", d ? `${d.model}${d.tested ? "" : " (untested model)"}` : s.deck_error ? "Stream Deck: no access" : "no Stream Deck",
+    d ? "ok" : s.deck_error ? "bad" : "");
+  const kb = s.keyboards || [];
+  setBadge("b-keys", kb.length ? `⌨ ${kb.join(", ")}` : "no keyboard", kb.length ? "ok" : "");
+  const pins = s.gpio_pins || [];
+  $("b-gpio").hidden = !pins.length && !s.gpio_error;
+  setBadge("b-gpio", s.gpio_error ? "GPIO: error" : `GPIO ${pins.join(", ")}`, s.gpio_error ? "bad" : "ok");
+  $("b-alerts").textContent = [s.deck_error, s.keys_error, s.gpio_error].filter(Boolean).join(" · ");
+  const deckChanged = JSON.stringify(d || null) !== JSON.stringify(renderStatus.deck || null);
+  renderStatus.deck = d;
+  if (cfg && view === "buttons") {
+    if (deckChanged) { renderButtons(); renderSurface(); } else updateKeys();
+  }
+  if (learning && s.last_key_seq !== learnSeq && s.last_key) {
+    const b = cfg.buttons.find((x) => x.pos === selPos);
+    learning = false;
+    if (b) { b.key = s.last_key; markDirty(); renderButtons(); }
+  }
 
   if (lastFiredSeq !== null && s.fired_seq !== lastFiredSeq && s.last_fired) flash(s.last_fired);
   if (s.fired_seq !== lastFiredSeq) renderLog(s.log);
   lastFiredSeq = s.fired_seq;
 
-  // Next/passed highlighting without rebuilding the editor.
+  // The active config changed elsewhere (a button loaded a show, another browser saved).
+  if (lastConfigSeq !== null && s.config_seq !== lastConfigSeq && !isDirty()) loadConfig().then(loadShowNames);
+  lastConfigSeq = s.config_seq;
+
+  // Next/passed highlighting without rebuilding the list.
   const curKey = TC_RE.test(s.tc) ? tcKey(s.tc) : null;
   for (const card of document.querySelectorAll(".ev")) {
     const ev = cfg && cfg.events.find((e) => e.id === card.dataset.id);
@@ -829,7 +1279,7 @@ function renderStatus(s) {
   }
 }
 function flash(id) {
-  const card = document.querySelector(`.ev[data-id="${CSS.escape(id)}"]`);
+  const card = document.querySelector(`.ev[data-id="${CSS.escape(id)}"], .key[data-id="${CSS.escape(id)}"]`);
   if (!card) return;
   card.classList.add("flash");
   setTimeout(() => card.classList.remove("flash"), 700);
@@ -865,8 +1315,12 @@ async function poll() {
 }
 
 (async function init() {
+  let ed = false;
+  try { ed = sessionStorage.getItem("ltc-mtc-edit") === "1"; } catch (e) { /* private mode */ }
   try { await loadConfig(); } catch (e) { toast("config: " + e.message, true); }
-  await loadDevices();
+  setEditing(ed);
+  setView(location.hash.slice(1) || "cues");
+  await Promise.all([loadDevices(), loadShowNames()]);
   poll();
 })();
 </script>

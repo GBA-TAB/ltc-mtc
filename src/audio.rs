@@ -1,7 +1,8 @@
-//! ALSA capture: reads the chosen input channel and decodes LTC.
+//! ALSA capture: reads the chosen input channel and decodes LTC. While MTC is the timecode
+//! source, the input is closed (free for other programs).
 
 use crate::ltc::{LtcDecoder, LtcFrame};
-use crate::{App, EngineMsg};
+use crate::{App, EngineMsg, TcFrame, TcSource};
 use alsa::pcm::{Access, Format, HwParams, PCM};
 use alsa::{Direction, ValueOr};
 use serde::Serialize;
@@ -24,6 +25,26 @@ pub fn list_inputs() -> Vec<AudioDevice> {
     if let Ok(hints) = alsa::device_name::HintIter::new_str(None, "pcm") {
         for h in hints {
             if h.direction == Some(Direction::Playback) {
+                continue;
+            }
+            let Some(name) = h.name else { continue };
+            if name == "null" || SKIP.iter().any(|p| name.starts_with(p)) {
+                continue;
+            }
+            let desc = h.desc.unwrap_or_default().replace('\n', " - ");
+            v.push(AudioDevice { name, desc });
+        }
+    }
+    v
+}
+
+/// Playback PCMs, for the LTC output (the same choice of names as the inputs).
+pub fn list_outputs() -> Vec<AudioDevice> {
+    const SKIP: [&str; 8] = ["sysdefault", "default:", "front:", "surround", "iec958", "spdif", "usbstream", "dsnoop"];
+    let mut v = Vec::new();
+    if let Ok(hints) = alsa::device_name::HintIter::new_str(None, "pcm") {
+        for h in hints {
+            if h.direction == Some(Direction::Capture) {
                 continue;
             }
             let Some(name) = h.name else { continue };
@@ -96,10 +117,18 @@ pub fn run(app: Arc<App>) {
     crate::set_realtime(70);
     loop {
         let gen = app.audio_gen.load(Ordering::SeqCst);
-        let (device, channel, rate) = {
+        let (device, channel, rate, ltc) = {
             let c = app.config.lock().unwrap();
-            (c.audio_device.clone(), c.audio_channel, c.sample_rate)
+            (c.audio_device.clone(), c.audio_channel, c.sample_rate, c.tc_source == "ltc")
         };
+        if !ltc {
+            app.set_audio_status(true, None, 0);
+            app.status.lock().unwrap().level_db = -120.0;
+            while app.audio_gen.load(Ordering::SeqCst) == gen {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            continue;
+        }
         let mut input = match open(&device, channel, rate) {
             Ok(i) => i,
             Err(e) => {
@@ -161,7 +190,18 @@ pub fn run(app: Arc<App>) {
                 // The sample at end_pos was read at `now`.
                 let ago = (end_pos - f.end_pos).max(0.0) / f64::from(input.rate);
                 let at = now.checked_sub(Duration::from_secs_f64(ago)).unwrap_or(now);
-                let _ = tx.send(EngineMsg::Frame { frame: f, at, rate: input.rate });
+                let dur = Duration::from_secs_f64(f.frame_samples / f64::from(input.rate));
+                let _ = tx.send(EngineMsg::Frame(TcFrame {
+                    tc: f.tc,
+                    complete: true,
+                    fps: None,
+                    drop_frame: f.drop_frame,
+                    reverse: f.reverse,
+                    at,
+                    dur,
+                    user_bits: Some(f.user_bits),
+                    source: TcSource::Ltc,
+                }));
             }
             if now.duration_since(peak_at) >= Duration::from_millis(100) {
                 let db = if peak > 0.0 { 20.0 * peak.log10() } else { -120.0 };

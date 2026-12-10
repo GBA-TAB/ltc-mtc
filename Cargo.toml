@@ -1,8 +1,8 @@
 [package]
 name = "ltc-mtc"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
-description = "SMPTE LTC reader: LTC -> MIDI Time Code, MIDI CC/PC and OSC events on timecode, web UI (ALSA, Raspberry Pi)"
+description = "SMPTE timecode reader and converter: LTC or MTC in, MTC and LTC out, MIDI and OSC events on timecode and buttons (Stream Deck, keys, GPIO), web UI (ALSA, Raspberry Pi)"
 license = "MIT"
 
 [dependencies]

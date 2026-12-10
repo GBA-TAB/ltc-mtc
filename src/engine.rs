@@ -1,8 +1,9 @@
-//! Turns decoded LTC frames into MTC and fires the cue events.
+//! Turns timecode frames (decoded LTC, or MTC from a MIDI input) into MTC and fires the cue
+//! events. Also runs the buttons' commands.
 //!
 //! An LTC frame is complete when its last bit ends, i.e. when the next frame starts, so the
-//! frame "now" is the decoded one plus one (minus one in reverse). MTC and the events use
-//! that frame.
+//! frame "now" is the decoded one plus one (minus one in reverse). The MTC input reports the
+//! frame that starts. MTC and the events use that frame.
 //!
 //! Events fire when playback crosses their time going forward: every event after the
 //! position already handled, up to the current frame. That position follows reverse play
@@ -10,11 +11,10 @@
 //! of more than `max_gap_frames`), the events of the last `max_gap_frames` frames up to the
 //! current one fire, so a cue at the very start of a roll is not lost while the reader locks.
 
-use crate::config::{Command, CueEvent};
-use crate::ltc::LtcFrame;
+use crate::config::{Button, Command, CueEvent};
 use crate::midi::Midi;
 use crate::tc::{labels_per_day, Fps, Tc};
-use crate::{local_time, App, EngineMsg, LogEntry, NextEvent};
+use crate::{local_time, App, EngineMsg, LogEntry, NextEvent, TcFrame, TcSource, Trigger};
 use std::collections::VecDeque;
 use crate::osc::OscMsg;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -74,6 +74,9 @@ struct Engine {
     last_midi_check: Option<Instant>,
     osc: Sender<OscMsg>,
     osc_targets: Vec<String>,
+    source: TcSource,
+    buttons: Vec<Button>,
+    ltc_out: Sender<crate::ltcout::Frame>,
 }
 
 pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
@@ -95,6 +98,9 @@ pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
         last_midi_check: None,
         osc: crate::osc::spawn(app.clone()),
         osc_targets: Vec::new(),
+        source: TcSource::Ltc,
+        buttons: Vec::new(),
+        ltc_out: crate::ltcout::spawn(app.clone()),
     };
     e.reload();
     loop {
@@ -106,7 +112,9 @@ pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
             .unwrap_or(Duration::from_millis(50))
             .min(Duration::from_millis(50));
         match rx.recv_timeout(wait) {
-            Ok(EngineMsg::Frame { frame, at, rate }) => e.frame(frame, at, rate),
+            Ok(EngineMsg::Frame(f)) => e.frame(f),
+            Ok(EngineMsg::Locate { tc, fps }) => e.locate(tc, fps),
+            Ok(EngineMsg::Press(t)) => e.press(t),
             Ok(EngineMsg::ConfigChanged) => e.reload(),
             Ok(EngineMsg::Fire(id)) => {
                 if let Some((_, ev)) = e.events.iter().find(|(_, ev)| ev.id == id).cloned() {
@@ -139,6 +147,22 @@ impl Engine {
             self.fixed_fps = c.fixed_fps();
             self.osc_targets = c.osc_targets.iter().map(|t| t.name.clone()).collect();
             let _ = self.osc.send(OscMsg::Targets(c.osc_targets.clone()));
+            let source = if c.tc_source == "mtc" { TcSource::Mtc } else { TcSource::Ltc };
+            if source != self.source {
+                // The other source's position means nothing for this one.
+                self.prev = None;
+                self.fired_upto = None;
+                self.stopped = true;
+                self.pending.clear();
+                self.qf_second_half = false;
+                let mut s = self.app.status.lock().unwrap();
+                s.running = false;
+                s.tc = "--:--:--:--".into();
+                s.user_bits.clear();
+            }
+            self.source = source;
+            self.buttons = c.buttons.clone();
+            self.app.status.lock().unwrap().tc_source = c.tc_source.clone();
         }
         self.last_midi_check = None;
         self.tick();
@@ -189,7 +213,13 @@ impl Engine {
         }
         let (out, mtc, mtc_on, mut used) = {
             let c = self.app.config.lock().unwrap();
-            let used: Vec<String> = c.events.iter().flat_map(|e| e.commands.iter().map(|c| c.output().to_string())).collect();
+            let used: Vec<String> = c
+                .events
+                .iter()
+                .flat_map(|e| e.commands.iter())
+                .chain(c.buttons.iter().flat_map(|b| b.commands.iter()))
+                .map(|c| c.output().to_string())
+                .collect();
             (c.midi_output.clone(), c.mtc_output.clone().unwrap_or_default(), c.mtc_enabled, used)
         };
         let m = self.midi.as_mut().unwrap();
@@ -214,12 +244,16 @@ impl Engine {
         s.midi_error = if errors.is_empty() { None } else { Some(errors.join("; ")) };
     }
 
-    fn detect_fps(&mut self, f: &LtcFrame, rate: u32) {
+    fn detect_fps(&mut self, f: &TcFrame) {
+        if let Some(fps) = f.fps {
+            self.detected = fps;
+            return;
+        }
         if f.drop_frame {
             self.detected = Fps::F2997Df;
             return;
         }
-        let measured = f64::from(rate) / f.frame_samples;
+        let measured = 1.0 / f.dur.as_secs_f64();
         let mut guess = [Fps::F24, Fps::F25, Fps::F30]
             .into_iter()
             .find(|c| (measured / c.real() - 1.0).abs() < 0.02)
@@ -231,13 +265,21 @@ impl Engine {
         self.detected = guess;
     }
 
-    fn frame(&mut self, f: LtcFrame, at: Instant, rate: u32) {
-        self.detect_fps(&f, rate);
+    fn frame(&mut self, f: TcFrame) {
+        if f.source != self.source {
+            return; // a frame sent before the source changed
+        }
+        self.detect_fps(&f);
         let fps = self.fps();
         let day = labels_per_day(fps);
-        let now_tc = if f.reverse { f.tc.prev(fps) } else { f.tc.next(fps) };
+        let now_tc = match (f.complete, f.reverse) {
+            (false, _) => f.tc,
+            (true, false) => f.tc.next(fps),
+            (true, true) => f.tc.prev(fps),
+        };
         let idx = now_tc.label_index(fps);
-        let dur = Duration::from_secs_f64(f.frame_samples / f64::from(rate));
+        let dur = f.dur;
+        let at = f.at;
 
         let mut diff = 0;
         let mut contiguous = false;
@@ -310,6 +352,9 @@ impl Engine {
             }
         }
 
+        // LTC output (it decides itself whether it is on).
+        let _ = self.ltc_out.send(crate::ltcout::Frame { tc: now_tc, fps, reverse: f.reverse, dur, user_bits: f.user_bits.unwrap_or(0) });
+
         self.fired_upto = Some((idx, fps));
         self.prev = Some(Prev { idx, fps, start, dur, reverse: f.reverse });
         self.stopped = false;
@@ -320,12 +365,67 @@ impl Engine {
             s.reverse = f.reverse;
             s.fps = fps.name().to_string();
             s.fps_detected = self.detected.name().to_string();
-            s.speed = (f64::from(rate) / f.frame_samples) / fps.real();
-            s.user_bits = format!("{:08X}", f.user_bits);
+            s.speed = 1.0 / dur.as_secs_f64() / fps.real();
+            s.user_bits = f.user_bits.map(|u| format!("{u:08X}")).unwrap_or_default();
             s.frames_decoded += 1;
         }
         self.update_next();
         self.tick();
+    }
+
+    /// MTC Full Frame: the source located to `tc` without playing. The next frames start from
+    /// there (with a Full Frame on the MTC output); events near the new position fire when it
+    /// plays, as after an LTC locate. Repeating the current position changes nothing.
+    fn locate(&mut self, tc: Tc, fps: Fps) {
+        if self.source != TcSource::Mtc {
+            return;
+        }
+        if self.fixed_fps.is_none() {
+            self.detected = fps;
+        }
+        let fps = self.fps();
+        let day = labels_per_day(fps);
+        let idx = tc.label_index(fps);
+        let near = self.fired_upto.is_some_and(|(u, ufps)| {
+            let d = (idx + day - u) % day;
+            ufps == fps && d.min(day - d) <= self.max_gap
+        });
+        if !near {
+            self.fired_upto = None;
+        }
+        self.pending.clear();
+        self.qf_second_half = false;
+        if self.mtc_enabled {
+            if let Some(m) = &self.midi {
+                let _ = m.sysex(&crate::mtc::full_frame(tc, fps));
+            }
+        }
+        let dur = Duration::from_secs_f64(1.0 / fps.real());
+        self.prev = Some(Prev { idx, fps, start: Instant::now(), dur, reverse: false });
+        self.stopped = true;
+        {
+            let mut s = self.app.status.lock().unwrap();
+            s.tc = tc.display(fps);
+            s.running = false;
+            s.fps = fps.name().to_string();
+            s.fps_detected = self.detected.name().to_string();
+        }
+        self.update_next();
+    }
+
+    /// A button press: its commands go out at once (whether the cues are active or not).
+    fn press(&mut self, t: Trigger) {
+        let b = self.buttons.iter().find(|b| match &t {
+            Trigger::Id(id) => &b.id == id,
+            Trigger::Pos(p) => b.pos == *p,
+            Trigger::Key(k) => !b.key.is_empty() && &b.key == k,
+            Trigger::Gpio(g) => b.gpio == Some(*g),
+        });
+        let Some(b) = b.cloned() else { return };
+        let tc = self.app.status.lock().unwrap().tc.clone();
+        let label = b.label.lines().next().unwrap_or("").trim().to_string();
+        let name = format!("button {}{}", b.pos + 1, if label.is_empty() { String::new() } else { format!(" {label}") });
+        self.run_commands(&b.id, &name, &format!("button {}", b.pos + 1), &b.commands, &tc);
     }
 
     fn update_next(&self) {
@@ -360,31 +460,51 @@ impl Engine {
             let packet = crate::osc::encode(address, args);
             return self.osc.send(OscMsg::Send { target: target.clone(), packet }).map_err(|e| e.to_string());
         }
+        match c {
+            Command::Cues { action } => {
+                let now = self.app.armed.load(std::sync::atomic::Ordering::SeqCst);
+                let armed = match action.as_str() {
+                    "start" => true,
+                    "stop" => false,
+                    _ => !now,
+                };
+                return crate::shows::set_armed(&self.app, armed);
+            }
+            // Loading replaces the config; the engine reloads on the ConfigChanged that follows.
+            Command::Show { name } => return crate::shows::load(&self.app, name).map(|_| ()),
+            _ => {}
+        }
         let m = self.midi.as_ref().ok_or("no ALSA sequencer")?;
         match c {
             Command::ControlChange { channel, controller, value, output } => m.control_change(output, *channel, *controller, *value),
             Command::ProgramChange { channel, program, output } => m.program_change(output, *channel, *program),
-            Command::Osc { .. } => unreachable!(),
+            Command::Note { channel, note, velocity, output } => m.note_on(output, *channel, *note, *velocity),
+            Command::Osc { .. } | Command::Cues { .. } | Command::Show { .. } => unreachable!(),
         }
     }
 
     fn fire(&self, ev: &CueEvent, at_tc: &str) {
+        self.run_commands(&ev.id, &ev.name, &ev.time, &ev.commands, at_tc);
+    }
+
+    /// Sends commands and logs them under `id` (an event or a button).
+    fn run_commands(&self, id: &str, name: &str, what: &str, commands: &[Command], at_tc: &str) {
         let mut errors = Vec::new();
-        for c in &ev.commands {
+        for c in commands {
             if let Err(e) = self.send(c) {
                 errors.push(e);
             }
         }
-        let summary = ev.commands.iter().map(Command::describe).collect::<Vec<_>>().join(", ");
-        eprintln!("fire {} '{}' at {}: {}", ev.time, ev.name, at_tc, summary);
+        let summary = commands.iter().map(Command::describe).collect::<Vec<_>>().join(", ");
+        eprintln!("fire {what} '{name}' at {at_tc}: {summary}");
         let mut s = self.app.status.lock().unwrap();
         s.fired_seq += 1;
-        s.last_fired = Some(ev.id.clone());
+        s.last_fired = Some(id.to_string());
         s.log.push_front(LogEntry {
             wall: local_time(),
             tc: at_tc.to_string(),
-            event_id: ev.id.clone(),
-            name: ev.name.clone(),
+            event_id: id.to_string(),
+            name: name.to_string(),
             commands: summary,
             error: if errors.is_empty() { None } else { Some(errors.join("; ")) },
         });

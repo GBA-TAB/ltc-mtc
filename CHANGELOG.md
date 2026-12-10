@@ -1,6 +1,29 @@
 # Changelog
 
-## Unreleased
+## 0.5 (2026-12-10)
+
+- **MTC as the timecode source**: quarter frames and Full Frame messages from a MIDI input,
+  instead of LTC. Cues, MTC out and LTC out follow it the same way.
+- **LTC output** to an audio output (channel, level), from either input: LTC to MTC, MTC to
+  LTC, or either regenerated, one or both outputs. Written ahead by the output's delay and
+  following the input's speed.
+- **Buttons** that send commands when pressed: on a **Stream Deck** plugged into the Pi
+  (driven directly; labels with live values such as `$(tc)`, colours, a second colour while
+  the cues are active or the timecode runs), with a **keyboard** key (with Learn, and an
+  option to keep the keys from the desktop), a **GPIO** push button, in the web page, or with
+  `POST /api/press`. Buttons are part of the show.
+- New commands: **Note** (cues and buttons), **Cues start/stop** and **Load show** (buttons).
+- **Web page**: three views (Cues, Buttons, Settings), read-only by default: the Cues view is
+  an overview of the cues, the timecode and what was fired. **✎ Edit** unlocks editing,
+  Save, Save as and Revert. The page follows changes made elsewhere (a button loading a show).
+- `install.sh` adds a udev rule for Stream Decks and the service groups `input`, `gpio` and
+  `plugdev` where they exist.
+- Test scripts: `mtc-ltc-test.sh`; `ui-e2e.js` covers the new page. `mkfont.py` makes the key
+  font (`src/font.bin`, DejaVu Sans Bold).
+- No new crates: the key images use a small built-in JPEG encoder and bitmap font, so the Pi
+  builds without internet.
+
+## Earlier, unreleased
 
 - **`serial-midi`**: a MIDI board on the Pi's serial port (GPIO 14/15, e.g. the OSA MIDI
   board) as the sequencer port **Serial MIDI:MIDI**, both directions, with the systemd unit
