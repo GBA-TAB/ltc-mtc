@@ -48,6 +48,13 @@ sed -e "s/--listen 0.0.0.0:8088/--listen 0.0.0.0:$PORT/" -e "s/^SupplementaryGro
 sudo install -m 644 deploy/50-ltc-mtc-streamdeck.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 sudo udevadm trigger --subsystem-match=hidraw
+# A deck plugged in before the rule existed may carry a desktop-seat ACL whose group entry
+# predates the rule (the trigger only changes the mask): give the group its access there too.
+sleep 1
+for d in /sys/class/hidraw/hidraw*; do
+  [ -e "$d" ] && grep -qi "HID_ID=0003:00000FD9" "$d/device/uevent" 2>/dev/null \
+    && command -v setfacl >/dev/null && sudo setfacl -m g::rw "/dev/$(basename "$d")"
+done
 sudo modprobe snd-seq 2>/dev/null || true
 grep -qx snd-seq /etc/modules 2>/dev/null || echo snd-seq | sudo tee -a /etc/modules >/dev/null
 sudo systemctl daemon-reload
