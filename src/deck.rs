@@ -117,7 +117,7 @@ impl Ctx {
             next_time: n.map(|n| n.time.clone()).unwrap_or_else(|| "–".into()),
             next_in: n.map(|n| fmt_seconds(n.seconds)).unwrap_or_else(|| "–".into()),
             fps: s.fps.clone(),
-            source: s.tc_source.to_uppercase(),
+            source: "MTC".into(),
         }
     }
 }
@@ -451,7 +451,7 @@ mod tests {
 
     #[test]
     fn labels() {
-        let s = Status { tc: "01:00:00:00".into(), tc_source: "mtc".into(), ..Default::default() };
+        let s = Status { tc: "01:00:00:00".into(), ..Default::default() };
         let c = Ctx::new(&s, true, Some("Tour".into()));
         assert_eq!(label_text("$(tc)\n$(show) $(cues) $(source)", &c), "01:00:00:00\nTour ACTIVE MTC");
         let b = Button { feedback: "cues_active".into(), label: "GO".into(), ..Default::default() };

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LTC / MTC</title>
+<title>MTC</title>
 <style>
 :root {
   --bg: #0f1216; --panel: #171b21; --panel2: #1e232b; --line: #2b313b;
@@ -77,12 +77,6 @@ main.settings { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 .badge.ok { color: var(--ok); border-color: #2a5a3e; }
 .badge.warn { color: var(--warn); border-color: #5d4a22; }
 .badge.bad { color: var(--bad); border-color: #5e2a2c; }
-.meter { position: relative; height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid var(--line);
-  background: linear-gradient(90deg, var(--ok) 0 75%, var(--warn) 75% 90%, var(--bad) 90%); }
-/* A cover over the unlit part keeps the colour scale fixed: green to -15 dB, amber to -6 dB. */
-.meter i { position: absolute; right: 0; top: 0; bottom: 0; background: var(--input); width: 100%; transition: width .08s linear; }
-.meterrow { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); }
-.meterrow .meter { flex: 1; }
 .next { font-size: 13px; color: var(--dim); }
 .next b { color: var(--text); font-weight: 600; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
@@ -178,7 +172,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
 </head>
 <body>
 <header>
-  <h1 id="title">LTC / MTC</h1>
+  <h1 id="title">MTC</h1>
   <span id="conn" class="badge">connecting</span>
   <button id="arm" class="arm" title="Start or stop firing cues (timecode outputs keep running)">…</button>
   <nav class="tabs">
@@ -204,17 +198,15 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
     <div id="tc" class="tc stopped">--:--:--:--</div>
     <div class="facts">
       <div class="badges">
-        <span id="b-src" class="badge">LTC in</span>
+        <span id="b-src" class="badge">MTC in</span>
         <span id="b-state" class="badge">no signal</span>
         <span id="b-fps" class="badge">-- fps</span>
         <span id="b-dir" class="badge">&ndash;</span>
         <span id="b-speed" class="badge">speed &ndash;</span>
         <span id="b-midi" class="badge">MIDI &ndash;</span>
         <span id="b-mtc" class="badge">MTC</span>
-        <span id="b-ltcout" class="badge" hidden>LTC out</span>
         <span id="b-osc" class="badge" hidden>OSC</span>
       </div>
-      <div id="meterrow" class="meterrow"><span>LTC in</span><div class="meter"><i id="meter"></i></div><span id="db">-inf dB</span></div>
       <div id="next" class="next">&nbsp;</div>
       <div id="alerts" class="err"></div>
     </div>
@@ -282,23 +274,8 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
     them, then Save.</span><button class="primary go-edit" type="button">✎ Edit settings</button></div>
   <fieldset class="lock card">
     <h2>Timecode input</h2>
-    <div class="seg">
-      <label><input type="radio" name="src" value="ltc" id="s-src-ltc"> LTC (audio)</label>
-      <label><input type="radio" name="src" value="mtc" id="s-src-mtc"> MTC (MIDI)</label>
-    </div>
-    <div id="src-ltc">
-      <label class="field"><span>Audio input (ALSA)</span><select id="s-audio"></select></label>
-      <div class="row2">
-        <label class="field"><span>Channel</span><select id="s-chan"></select></label>
-        <label class="field"><span>Sample rate</span><select id="s-rate">
-          <option value="44100">44.1 kHz</option><option value="48000">48 kHz</option><option value="96000">96 kHz</option>
-        </select></label>
-      </div>
-    </div>
-    <div id="src-mtc">
-      <label class="field"><span>MIDI input</span><select id="s-mtcin"></select></label>
-      <p class="hint">Quarter frames and Full Frame messages. The audio input is not used meanwhile.</p>
-    </div>
+    <label class="field"><span>MTC from (MIDI input)</span><select id="s-mtcin"></select></label>
+    <p class="hint">Quarter frames and Full Frame messages.</p>
     <div class="row2">
       <label class="field"><span>Frame rate</span><select id="s-fps">
         <option value="auto">Auto</option><option value="24">24</option><option value="25">25</option>
@@ -321,15 +298,6 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
     <label class="check"><input id="s-mtc" type="checkbox"> MIDI Time Code out</label>
     <label class="field"><span>MTC output</span><select id="s-mtcout"></select></label>
     <p id="mtcloop" class="hint warn" hidden></p>
-    <hr>
-    <label class="check"><input id="s-ltcout" type="checkbox"> LTC out</label>
-    <label class="field"><span>Audio output (ALSA)</span><select id="s-ltcdev"></select></label>
-    <div class="row2">
-      <label class="field"><span>Channel</span><select id="s-ltcchan"></select></label>
-      <label class="field"><span>Level (dBFS)</span><input id="s-ltclevel" type="number" min="-40" max="0" step="1"></label>
-    </div>
-    <p class="hint">The timecode in, from LTC or MTC, written as LTC: written ahead by the output's delay, so
-      it plays in time.</p>
     <p class="hint">Other programs can also connect to <b>LTC-MTC:out</b> (commands) and
       <b>LTC-MTC:mtc</b> with aconnect.</p>
   </fieldset>
@@ -367,7 +335,7 @@ label.inline { display: inline-flex; align-items: center; gap: 6px; color: var(-
 const $ = (id) => document.getElementById(id);
 let saved = null;      // config as on the server
 let cfg = null;        // config being edited
-let devices = { inputs: [], outputs: [], midi_inputs: [], audio_outputs: [] };
+let devices = { outputs: [], midi_inputs: [] };
 let status = null;
 let lastFiredSeq = null;
 let lastConfigSeq = null;
@@ -456,41 +424,13 @@ function opt(sel, value, label) {
   o.value = value; o.textContent = label;
   sel.appendChild(o);
 }
-function fillAudio(sel, list, value, noneLabel) {
-  sel.innerHTML = "";
-  if (noneLabel) opt(sel, "", noneLabel);
-  const names = new Set();
-  for (const d of list) { names.add(d.name); opt(sel, d.name, d.desc ? `${d.name} — ${d.desc}` : d.name); }
-  if (value && !names.has(value)) opt(sel, value, `${value} (not found)`);
-  sel.value = value;
-}
-function fillChannels(sel, value) {
-  sel.innerHTML = "";
-  for (let i = 1; i <= Math.max(8, value); i++) opt(sel, i, i === 1 ? "1 (left)" : i === 2 ? "2 (right)" : String(i));
-  sel.value = value;
-}
 function renderSettings() {
-  fillAudio($("s-audio"), devices.inputs, cfg.audio_device);
-  fillChannels($("s-chan"), cfg.audio_channel);
-  const r = $("s-rate");
-  if (![...r.options].some((o) => o.value == cfg.sample_rate)) opt(r, cfg.sample_rate, cfg.sample_rate + " Hz");
-  r.value = cfg.sample_rate;
-  $("s-src-ltc").checked = cfg.tc_source !== "mtc";
-  $("s-src-mtc").checked = cfg.tc_source === "mtc";
-  $("src-ltc").hidden = cfg.tc_source === "mtc";
-  $("src-mtc").hidden = cfg.tc_source !== "mtc";
   fillPorts($("s-mtcin"), cfg.mtc_input, "— choose a MIDI input —", devices.midi_inputs);
 
   fillPorts($("s-midi"), cfg.midi_output, "— none (aconnect LTC-MTC:out) —");
   fillPorts($("s-mtcout"), cfg.mtc_output || "", "— none (aconnect LTC-MTC:mtc) —");
   $("s-mtcout").disabled = !cfg.mtc_enabled;
   $("s-mtc").checked = cfg.mtc_enabled;
-
-  $("s-ltcout").checked = cfg.ltc_out_enabled;
-  fillAudio($("s-ltcdev"), devices.audio_outputs, cfg.ltc_out_device, "— choose an audio output —");
-  fillChannels($("s-ltcchan"), cfg.ltc_out_channel);
-  $("s-ltclevel").value = cfg.ltc_out_level_db;
-  for (const id of ["s-ltcdev", "s-ltcchan", "s-ltclevel"]) $(id).disabled = !cfg.ltc_out_enabled;
 
   $("s-fps").value = cfg.fps_mode;
   $("s-gap").value = cfg.max_gap_frames;
@@ -500,16 +440,10 @@ function renderSettings() {
 /** MTC in and MTC out on the same device: a MIDI thru there would feed the output back. */
 function checkLoop() {
   const client = (p) => (p || "").split(":")[0];
-  const same = cfg.tc_source === "mtc" && cfg.mtc_enabled && cfg.mtc_input && client(cfg.mtc_input) === client(cfg.mtc_output);
+  const same = cfg.mtc_enabled && cfg.mtc_input && client(cfg.mtc_input) === client(cfg.mtc_output);
   $("mtcloop").hidden = !same;
   $("mtcloop").textContent = same ? `MTC comes in and goes out on ${client(cfg.mtc_input)}: fine unless that device sends its input on (MIDI thru), which loops.` : "";
 }
-for (const id of ["s-src-ltc", "s-src-mtc"]) {
-  $(id).onchange = (e) => { cfg.tc_source = e.target.value; markDirty(); renderSettings(); };
-}
-$("s-audio").onchange = (e) => { cfg.audio_device = e.target.value; markDirty(); };
-$("s-chan").onchange = (e) => { cfg.audio_channel = +e.target.value; markDirty(); };
-$("s-rate").onchange = (e) => { cfg.sample_rate = +e.target.value; markDirty(); };
 $("s-mtcin").onchange = (e) => { cfg.mtc_input = e.target.value; markDirty(); checkLoop(); };
 $("s-midi").onchange = (e) => { cfg.midi_output = e.target.value; markDirty(); };
 $("s-pbase").onchange = (e) => { cfg.program_base = +e.target.value; markDirty(); renderEvents(); renderButtonEditor(); };
@@ -517,10 +451,6 @@ $("s-fps").onchange = (e) => { cfg.fps_mode = e.target.value; markDirty(); rende
 $("s-gap").onchange = (e) => { cfg.max_gap_frames = Math.max(1, Math.min(30, +e.target.value || 4)); markDirty(); };
 $("s-mtc").onchange = (e) => { cfg.mtc_enabled = e.target.checked; $("s-mtcout").disabled = !cfg.mtc_enabled; markDirty(); checkLoop(); };
 $("s-mtcout").onchange = (e) => { cfg.mtc_output = e.target.value; markDirty(); checkLoop(); };
-$("s-ltcout").onchange = (e) => { cfg.ltc_out_enabled = e.target.checked; markDirty(); renderSettings(); };
-$("s-ltcdev").onchange = (e) => { cfg.ltc_out_device = e.target.value; markDirty(); };
-$("s-ltcchan").onchange = (e) => { cfg.ltc_out_channel = +e.target.value; markDirty(); };
-$("s-ltclevel").onchange = (e) => { cfg.ltc_out_level_db = Math.max(-40, Math.min(0, Number(e.target.value) || -10)); e.target.value = cfg.ltc_out_level_db; markDirty(); };
 
 /** Fills a select with MIDI ports; a configured port that is not there stays, marked. */
 function fillPorts(sel, value, noneLabel, list) {
@@ -880,7 +810,7 @@ function labelText(label) {
   const n = s.next_event;
   const v = { tc: s.tc || "--:--:--:--", show: s.show || "–", cues: s.armed ? "ACTIVE" : "STOPPED",
     next: n ? n.name || n.time : "–", next_time: n ? n.time : "–", next_in: n ? fmtSecShort(n.seconds) : "–",
-    fps: s.fps || "--", source: (s.tc_source || "ltc").toUpperCase() };
+    fps: s.fps || "--", source: "MTC" };
   return label.replace(/\$\((\w+)\)/g, (m, k) => (k in v ? v[k] : m));
 }
 function feedbackOn(b) {
@@ -1048,7 +978,6 @@ function checkEdits() {
     if (c.type === "osc" && !oscAddrOk(c.address)) return `Bad OSC address "${c.address}"`;
     if (c.type === "show" && !c.name) return "A Load show command has no show";
   }
-  if (cfg.ltc_out_enabled && !cfg.ltc_out_device) return "LTC out: choose an audio output";
   return null;
 }
 /** Makes the edits active (and stores them as the device's active config). */
@@ -1248,38 +1177,20 @@ function setBadge(id, text, kind) {
 function renderStatus(s) {
   if (s.armed !== armed) renderArm(s.armed);
   if ((s.show || null) !== currentShow) setShow(s.show);
-  const mtcIn = s.tc_source === "mtc";
-  const outs = [s.mtc_port && saved && saved.mtc_enabled ? "MTC" : null, saved && saved.ltc_out_enabled ? "LTC" : null].filter(Boolean);
-  $("title").textContent = (mtcIn ? "MTC" : "LTC") + " → " + (outs.length ? outs.join(" + ") : "cues");
+  $("title").textContent = "MTC → " + (s.mtc_port && saved && saved.mtc_enabled ? "MTC" : "cues");
   const tc = $("tc");
   tc.textContent = s.tc;
   tc.classList.toggle("stopped", !s.running);
-  setBadge("b-src", mtcIn ? "MTC in" + (s.mtc_in_port ? " ← " + s.mtc_in_port : "") : "LTC in", "");
-  $("meterrow").hidden = mtcIn;
-  if (mtcIn) {
-    if (s.mtc_in_error) setBadge("b-state", "MTC input: error", "bad");
-    else if (s.running) setBadge("b-state", "MTC locked", "ok");
-    else setBadge("b-state", s.mtc_in_quarter_frames ? "stopped" : "no MTC", s.mtc_in_quarter_frames ? "warn" : "");
-  } else {
-    const sig = s.level_db > -50;
-    if (!s.audio_ok) setBadge("b-state", "audio error", "bad");
-    else if (s.running) setBadge("b-state", "LTC locked", "ok");
-    else if (sig) setBadge("b-state", s.frames_decoded ? "stopped" : "signal, no LTC", "warn");
-    else setBadge("b-state", "no signal", "");
-  }
+  setBadge("b-src", "MTC in" + (s.mtc_in_port ? " ← " + s.mtc_in_port : ""), "");
+  if (s.mtc_in_error) setBadge("b-state", "MTC input: error", "bad");
+  else if (s.running) setBadge("b-state", "MTC locked", "ok");
+  else setBadge("b-state", s.mtc_in_quarter_frames ? "stopped" : "no MTC", s.mtc_in_quarter_frames ? "warn" : "");
   setBadge("b-fps", (s.fps || "--") + " fps" + (cfg && cfg.fps_mode !== "auto" ? " (fixed)" : ""), "");
   setBadge("b-dir", s.running ? (s.reverse ? "◀ reverse" : "▶ forward") : "–", s.running && s.reverse ? "warn" : "");
   setBadge("b-speed", s.running ? `speed ${(s.speed * 100).toFixed(1)} %` : "speed –", s.running && Math.abs(s.speed - 1) > 0.02 ? "warn" : "");
   setBadge("b-midi", s.midi_port ? "Commands → " + s.midi_port : "Commands: no default output", !s.midi_ok ? "bad" : s.midi_port ? "ok" : "");
   const mtcOn = saved && saved.mtc_enabled;
   setBadge("b-mtc", !mtcOn ? "MTC out off" : s.mtc_port ? "MTC out → " + s.mtc_port : "MTC out: no output", mtcOn && s.mtc_port && s.running ? "ok" : "");
-  const ltcOn = saved && saved.ltc_out_enabled;
-  $("b-ltcout").hidden = !ltcOn;
-  if (ltcOn) setBadge("b-ltcout", s.ltc_out_error ? "LTC out: error" : "LTC out → " + (s.ltc_out_port || "…"),
-    s.ltc_out_error ? "bad" : s.ltc_out_running ? "ok" : "");
-  const db = s.level_db;
-  $("meter").style.width = (100 - Math.max(0, Math.min(100, (db + 60) / 60 * 100))) + "%";
-  $("db").textContent = db <= -119 ? "-inf dB" : db.toFixed(1) + " dB";
   const n = s.next_event;
   $("next").innerHTML = n ? `Next: <b>${esc(n.name || "event")}</b> at <b>${n.time}</b> in ${fmtSec(n.seconds)}` : "&nbsp;";
   const osc = s.osc || [];
@@ -1287,7 +1198,7 @@ function renderStatus(s) {
   $("b-osc").hidden = !osc.length;
   setBadge("b-osc", oscBad.length ? `OSC: ${oscBad.length} of ${osc.length} targets failing` : `OSC: ${osc.length} target${osc.length > 1 ? "s" : ""}`, oscBad.length ? "bad" : "ok");
   renderTargetStatus(s);
-  const alerts = [mtcIn ? s.mtc_in_error : s.audio_error, s.midi_error, ltcOn ? s.ltc_out_error : null,
+  const alerts = [s.mtc_in_error, s.midi_error,
     ...oscBad.map((t) => `OSC ${t.name}: ${t.error}`)].filter(Boolean);
   $("alerts").textContent = alerts.join(" · ");
 

@@ -1,14 +1,12 @@
 #!/bin/bash
-# MIDI routing test with snd-aloop: default commands -> Midi Through, MTC -> aseqdump A,
-# one command with its own output -> aseqdump B. Run twice: MTC on, then MTC off.
+# MIDI routing test, MTC from `ltc-mtc mtc-gen`: default commands -> Midi Through, MTC ->
+# aseqdump A, one command with its own output -> aseqdump B. Run twice: MTC on, then MTC off.
 # Usage: scripts/routing-test.sh [BINARY]
 set -u
 BIN=${1:-./target/release/ltc-mtc}
 DIR=${LTC_TEST_DIR:-$HOME/ltc-mtc-test}
 PORT=${LTC_TEST_PORT:-8090}
 mkdir -p "$DIR"
-lsmod | grep -q snd_aloop || sudo modprobe snd-aloop || exit 1
-"$BIN" gen "$DIR/ltc.wav" --start 00:59:54:00 --fps 25 --seconds 6 --level -18 >/dev/null
 
 for MTC in true false; do
   # The aseqdump clients all share a name, so start them one by one and note each new
@@ -20,15 +18,16 @@ for MTC in true false; do
   aseqdump -p 14:0 > "$DIR/through.txt" 2>&1 & T=$!
   sleep 0.4
   cat > "$DIR/routing.json" <<JSON
-{ "audio_device": "hw:CARD=Loopback,DEV=1", "audio_channel": 1, "fps_mode": "auto",
+{ "mtc_input": "MTC gen:mtc", "fps_mode": "auto",
   "midi_output": "Midi Through:Midi Through Port-0", "mtc_enabled": $MTC, "mtc_output": "$CA:0",
   "events": [ { "name": "two outputs", "time": "00:59:56:00", "commands": [
       { "type": "pc", "channel": 1, "program": 11 },
       { "type": "cc", "channel": 5, "controller": 20, "value": 99, "output": "$CB:0" } ] } ] }
 JSON
+  "$BIN" mtc-gen --start 00:59:54:00 --fps 25 --seconds 6 --wait 2.5 > /dev/null & G=$!
+  sleep 0.3
   "$BIN" --config "$DIR/routing.json" --listen 127.0.0.1:$PORT > "$DIR/routing.log" 2>&1 & APP=$!
-  sleep 1.5
-  aplay -q -D plughw:CARD=Loopback,DEV=0 "$DIR/ltc.wav"
+  wait $G
   sleep 0.5
   curl -s 127.0.0.1:$PORT/api/status | python3 -c "import json,sys; s=json.load(sys.stdin); print('status: commands ->', s['midi_port'], '| mtc ->', s['mtc_port'], '| error', s['midi_error'])"
   kill $APP $A $B $T; wait 2>/dev/null

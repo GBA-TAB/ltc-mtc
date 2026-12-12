@@ -1,8 +1,7 @@
-// Click-through of the ltc-mtc page in headless Chromium: the read-only overview, the views,
-// edit mode, save as, edit + Ctrl+S, start/stop, export/import cues, the load dialog, the
-// settings (timecode source) and the buttons (press, add, edit). Run it against a demo with
-// LTC running and buttons in the config (see scripts/ui-demo.sh): it saves a show
-// "Demo Zürich".
+// Click-through of the ltc-mtc page (MIDI only) in headless Chromium: the read-only overview,
+// the views, edit mode, save as, edit + Ctrl+S, start/stop, export/import cues, the load
+// dialog, the settings and the buttons (press, add, edit). Run it against an instance with MTC
+// running (ltc-mtc mtc-gen) and buttons in the config: it saves a show "Demo Zürich".
 //
 // usage: PLAYWRIGHT_CORE=<path to node_modules/playwright-core> [CHROMIUM=<executable>] \
 //        node scripts/ui-e2e.js OUT_DIR http://<pi>:8088/
@@ -32,7 +31,7 @@ const ok = (cond, msg) => { console.log((cond ? "PASS " : "FAIL ") + msg); if (!
 
   // Settings: locked outside edit mode.
   await page.click("nav a[data-tab=settings]");
-  ok(await page.isVisible("#s-audio") && await page.isDisabled("#s-audio"), "settings: shown, locked");
+  ok(await page.isVisible("#s-mtcin") && await page.isDisabled("#s-mtcin"), "settings: shown, locked");
   await page.screenshot({ path: OUT + "/settings.png" });
 
   // Buttons: pressing works without edit mode.
@@ -54,13 +53,13 @@ const ok = (cond, msg) => { console.log((cond ? "PASS " : "FAIL ") + msg); if (!
   await page.click("#edit");
   ok(await page.isVisible("#save") && (await page.textContent("#edit")).includes("Done"), "edit mode: Save shown");
   await page.click("nav a[data-tab=settings]");
-  ok(!(await page.isDisabled("#s-audio")), "edit mode: settings unlocked");
-  await page.click("label:has(#s-src-mtc)");
-  ok(await page.isVisible("#s-mtcin") && !(await page.isVisible("#s-audio")), "MTC as the source shows the MIDI input");
+  ok(!(await page.isDisabled("#s-mtcin")), "edit mode: settings unlocked");
+  await page.selectOption("#s-mtcout", "");
+  ok(await page.isVisible("#dirty"), "a settings change shows 'unsaved changes'");
   await page.screenshot({ path: OUT + "/settings-edit.png" });
   await page.click("#revert");
   await page.waitForTimeout(300);
-  ok(await page.isVisible("#s-audio"), "Revert: back to LTC");
+  ok(!(await page.isVisible("#dirty")), "Revert: the change is gone");
 
   // Save as
   await page.click("nav a[data-tab=cues]");

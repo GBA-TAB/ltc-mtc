@@ -46,8 +46,14 @@ pub fn find<'a>(ports: &'a [MidiPort], want: &str) -> Option<&'a MidiPort> {
 
 impl Midi {
     pub fn open() -> alsa::Result<Midi> {
+        Midi::open_named("LTC-MTC")
+    }
+
+    /// The same ports under another client name (`mtc-gen` is "MTC gen", so an ltc-mtc can
+    /// take MTC from it: its own ports are not offered as inputs).
+    pub fn open_named(name: &str) -> alsa::Result<Midi> {
         let seq = Seq::open(None, Some(alsa::Direction::Playback), false)?;
-        seq.set_client_name(&CString::new("LTC-MTC").unwrap())?;
+        seq.set_client_name(&CString::new(name).unwrap())?;
         let caps = PortCap::READ | PortCap::SUBS_READ;
         let kind = PortType::MIDI_GENERIC | PortType::APPLICATION;
         let out = seq.create_simple_port(&CString::new("out").unwrap(), caps, kind)?;

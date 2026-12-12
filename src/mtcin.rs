@@ -1,4 +1,4 @@
-//! MIDI Time Code input: the timecode source when the settings choose MTC instead of LTC.
+//! MIDI Time Code input: the timecode source.
 //!
 //! A quarter frame cycle (pieces 0-7) spans two frames and carries the time of the frame in
 //! which piece 0 was sent. Once a cycle is complete its time is known, and the next pieces 0
@@ -7,10 +7,10 @@
 //! locate: the position changes without playing.
 //!
 //! The input is its own sequencer client, "LTC-MTC in", with one port "mtc in", connected to
-//! the chosen MIDI input while MTC is the source.
+//! the chosen MIDI input.
 
 use crate::tc::{Fps, Tc};
-use crate::{App, EngineMsg, TcFrame, TcSource};
+use crate::{App, EngineMsg, TcFrame};
 use alsa::poll::Descriptors;
 use alsa::seq::{Addr, EvCtrl, EventType, PortCap, PortSubscribe, PortType, Seq};
 use std::ffi::CString;
@@ -195,11 +195,7 @@ pub fn run(app: Arc<App>) {
     let mut want_prev = String::new();
     let tx = app.engine_tx.lock().unwrap().clone();
     loop {
-        let (active, want) = {
-            let c = app.config.lock().unwrap();
-            (c.tc_source == "mtc", c.mtc_input.clone())
-        };
-        let want = if active { want } else { String::new() };
+        let want = app.config.lock().unwrap().mtc_input.clone();
         let now = Instant::now();
         if input.is_none() {
             match open() {
@@ -218,7 +214,7 @@ pub fn run(app: Arc<App>) {
             let r = connect(i, &want);
             let mut s = app.status.lock().unwrap();
             s.mtc_in_port = i.from.as_ref().map(|(_, n)| n.clone());
-            s.mtc_in_error = if active && want.is_empty() { Some("MTC input: no MIDI input chosen".into()) } else { r.err() };
+            s.mtc_in_error = if want.is_empty() { Some("MTC input: choose a MIDI input in Settings".into()) } else { r.err() };
         }
         let mut fds = match (&i.seq, Some(alsa::Direction::Capture)).get() {
             Ok(f) => f,
@@ -242,24 +238,11 @@ pub fn run(app: Arc<App>) {
                 EventType::Sysex => ev.get_ext().and_then(|d| dec.sysex(d)),
                 _ => None,
             };
-            if !active {
-                continue;
-            }
             if ev.get_type() == EventType::Qframe {
                 app.status.lock().unwrap().mtc_in_quarter_frames += 1;
             }
             let msg = match out {
-                Some(MtcIn::Frame { tc, fps, reverse, dur }) => EngineMsg::Frame(TcFrame {
-                    tc,
-                    complete: false,
-                    fps: Some(fps),
-                    drop_frame: fps.drop_frame(),
-                    reverse,
-                    at,
-                    dur,
-                    user_bits: None,
-                    source: TcSource::Mtc,
-                }),
+                Some(MtcIn::Frame { tc, fps, reverse, dur }) => EngineMsg::Frame(TcFrame { tc, fps, reverse, at, dur }),
                 Some(MtcIn::Locate { tc, fps }) => EngineMsg::Locate { tc, fps },
                 None => continue,
             };

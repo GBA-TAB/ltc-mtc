@@ -1,7 +1,7 @@
 //! The web interface: one page plus a small JSON API.
 //!
 //! GET  /api/status   live timecode, levels, connections, fired events
-//! GET  /api/devices  audio inputs, MIDI outputs and inputs
+//! GET  /api/devices  MIDI outputs and inputs
 //! GET  /api/config   settings and events
 //! PUT  /api/config   replace settings and events (validated, saved to disk, active at once)
 //! POST /api/fire     {"id": ...} fires a saved event, or {"commands": [...]} sends them
@@ -121,12 +121,10 @@ fn handle(app: &Arc<App>, mut req: Request) {
             json(200, serde_json::to_string(&s).unwrap())
         }
         (Method::Get, "/api/devices") => {
-            let inputs = crate::audio::list_inputs();
             let m = crate::midi::Midi::open();
             let outputs = m.as_ref().map(|m| m.ports().to_vec()).unwrap_or_default();
             let midi_inputs = m.as_ref().map(|m| m.inputs()).unwrap_or_default();
-            let audio_outputs = crate::audio::list_outputs();
-            json(200, serde_json::json!({ "inputs": inputs, "outputs": outputs, "midi_inputs": midi_inputs, "audio_outputs": audio_outputs }).to_string())
+            json(200, serde_json::json!({ "outputs": outputs, "midi_inputs": midi_inputs }).to_string())
         }
         (Method::Get, "/api/config") => {
             let c = app.config.lock().unwrap().clone();

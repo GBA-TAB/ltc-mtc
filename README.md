@@ -1,15 +1,18 @@
-# ltc-mtc
+# ltc-mtc, MIDI only
 
-An SMPTE timecode reader and converter for the Raspberry Pi (3 and later) and other Linux
-machines:
+> **Branch `midi-only`**: ltc-mtc without audio. The timecode comes from MTC on a MIDI input;
+> there is no LTC input or output, so no audio interface is needed. Everything else is as on
+> `main`: cues, MTC out, buttons (Stream Deck, keys, GPIO), OSC, shows, MIDI in. Show files
+> from `main` load here (their audio settings are ignored). For LTC, use `main`.
 
-- **reads LTC** from an ALSA audio input: 24, 25, 29.97 drop-frame and 30 fps, detected
-  automatically or fixed. It also reads LTC played in reverse, at varispeed or with inverted
-  polarity. **Or reads MTC** from a MIDI input instead (quarter frames and Full Frame);
-- **sends MIDI Time Code** to the output you choose, or none: quarter frames while the
-  timecode runs, and a Full Frame message when it starts, after a locate, and in reverse;
-- **sends LTC** to an audio output, or not: from either input, so it converts LTC to MTC, MTC
-  to LTC, or regenerates either, with one or both outputs;
+An SMPTE timecode cue player for the Raspberry Pi (3 and later) and other Linux machines,
+driven by MIDI Time Code:
+
+- **reads MTC** from a MIDI input: quarter frames and Full Frame messages at 24, 25, 29.97
+  drop-frame and 30 fps, forward and in reverse;
+- **sends MIDI Time Code** to the output you choose, or none: regenerated, quarter frames
+  while the timecode runs, and a Full Frame message when it starts, after a locate, and in
+  reverse;
 - **fires MIDI events at given timecodes**. Each event is a time (HH:MM:SS:FF) with a list of
   Control Change (channel, controller, value) and Program Change (channel, program) commands.
   Each command goes to the default commands output or to an output of its own, so one event
@@ -27,17 +30,14 @@ machines:
 - has a **start/stop switch** for the cues. The timecode outputs keep running while the cues
   are stopped;
 - has a **web interface**: a read-only overview of the cues for the show, the buttons, and the
-  settings (timecode input, MIDI, MTC and LTC outputs, OSC targets). **✎ Edit** unlocks
+  settings (MTC input, MIDI and MTC outputs, OSC targets). **✎ Edit** unlocks
   editing, testing, importing and exporting.
 
 ![screenshot](docs/screenshot.png)
 
 ## Hardware
 
-The Pi has no audio input, so for LTC you need a USB audio interface (any class-compliant
-one) with LTC on a line input. Levels from about -50 dBFS to full scale work. Its output (or
-the Pi's headphone jack) can carry the LTC output. For MIDI in and out, use USB MIDI
-interfaces (as many as needed), a MIDI board on the Pi's serial port (see
+No audio interface. For MIDI in and out, use USB MIDI interfaces (as many as needed), a MIDI board on the Pi's serial port (see
 [MIDI board on the serial port](#midi-board-on-the-serial-port)), or any sequencer client on
 the Pi.
 
@@ -65,7 +65,7 @@ starts it. The build needs no internet beyond the crates of the first build. The
 `http://<pi>:8088/`. If another program uses port 8088, choose another one with
 `deploy/install.sh --port N` (the script checks that the port is free).
 
-The service runs with real-time priority for the audio and MIDI threads, under a dynamic user
+The service runs with real-time priority for the MIDI threads, under a dynamic user
 in the `audio` group, and in `input`, `gpio` and `plugdev` (keyboards, GPIO buttons, Stream
 Deck) where the system has them. Its files are in `/var/lib/ltc-mtc/`:
 
@@ -124,13 +124,10 @@ pressed) and the settings. The cues' start/stop switch, pressing buttons and **L
 without edit mode. **✎ Edit** unlocks everything, with **Save**, **Save as…** and **Revert**;
 **✓ Done** leaves edit mode (asking first if there are unsaved changes).
 
-1. **Settings, Timecode input**: choose **LTC (audio)** with the audio input (prefer the card's
-   `plughw:` entry; `dsnoop:` shares the input with other programs) and the channel carrying
-   LTC, or **MTC (MIDI)** with the MIDI input it comes from.
+1. **Settings, Timecode input**: choose the MIDI input the MTC comes from.
 2. **Settings, Outputs**: choose the default MIDI output for the commands. Switch **MIDI Time
-   Code out** on or off and choose its output. Switch **LTC out** on or off and choose its
-   audio output, channel and level. Press **Save**. The badges at the top show the input
-   (`LTC locked`, `MTC locked`, the level meter for LTC) and where commands, MTC and LTC go.
+   Code out** on or off and choose its output. Press **Save**. The badges at the top show the
+   input (`MTC locked`) and where commands and MTC go.
 3. **Settings, OSC targets** (if you use OSC): add each destination once with **+ Target**: a
    name, the host (IP address or name), the port and the protocol. Each target shows its
    address and the number of messages sent, or what is wrong.
@@ -144,20 +141,11 @@ without edit mode. **✎ Edit** unlocks everything, with **Save**, **Save as…*
 6. **Fired** lists what was sent (cues and buttons), with the wall clock time and the
    timecode.
 
-### Timecode input and outputs
+### MTC in and out
 
-Either input feeds the same cues and both outputs:
-
-| Input | MTC out | LTC out |
-|---|---|---|
-| LTC | LTC to MTC | LTC regenerated (clean levels and edges) |
-| MTC | MTC regenerated | MTC to LTC |
-
-The LTC output follows the timecode frame by frame. It is written ahead by the output's delay
-(the audio buffer, about 2 frames), so it plays in time with the input, and it follows the
-input's speed: a varispeed input gives varispeed LTC. When the timecode stops, the LTC output
-is silent. MTC in and MTC out on the same device are fine unless the device passes its input
-on to its output (MIDI thru), which loops; the page warns about it.
+The MTC input feeds the cues and, when on, the MTC output, regenerated. MTC in and MTC out on
+the same device are fine unless the device passes its input on to its output (MIDI thru),
+which loops; the page warns about it.
 
 ### Buttons
 
@@ -170,7 +158,7 @@ In edit mode, click a button to edit it, or an empty place to add one:
 - **Label**: the text on the key; a line break starts a new line. The text is fitted to the
   key. Variables show live values: `$(tc)`, `$(show)`, `$(cues)` (ACTIVE or STOPPED),
   `$(next)`, `$(next_time)`, `$(next_in)` (the next cue, its time, the time to it), `$(fps)`,
-  `$(source)` (LTC or MTC).
+  `$(source)` (MTC).
 - **Colour** and **Text** colour, and **Other colour…**: a second colour while the cues are
   active or stopped, or while the timecode runs or is stopped (a CUES button that is green
   when active and red when stopped, for example).
@@ -198,7 +186,7 @@ before putting it in a cue or button. ltc-mtc's own outputs are not listed.
 
 ### Shows
 
-A show is the whole device state: the audio input, the MIDI and MTC routing, the OSC
+A show is the whole device state: the MTC input, the MIDI and MTC routing, the OSC
 targets and all the cues. The header shows the current show.
 
 - **Save** (Ctrl+S) makes your edits active and writes them to the current show. If no show
@@ -275,27 +263,26 @@ sent late. Replies from the target are read and ignored.
 
 ### MTC
 
-The MTC follows the LTC with about one audio period of delay (5 ms). The frame clock is
-smoothed against the jitter of the audio blocks. A missed LTC frame, a jump or a start sends a
-Full Frame message and restarts the quarter-frame cycle. In reverse, a Full Frame message is
-sent for every frame. When the LTC stops, the quarter frames stop.
+The MTC output follows the MTC input frame by frame. The frame clock is smoothed against the
+jitter of the incoming messages. A missed frame, a jump or a start sends a Full Frame message
+and restarts the quarter-frame cycle. In reverse, a Full Frame message is sent for every
+frame. When the input stops, the quarter frames stop.
 
 ## Command line
 
 ```
 ltc-mtc [--config FILE] [--listen ADDR:PORT]     run (default 0.0.0.0:8088, ~/.config/ltc-mtc/config.json)
-ltc-mtc devices                                  list audio inputs and MIDI outputs
-ltc-mtc gen FILE.wav [--start TC] [--fps 25] [--seconds 30] [--rate 48000] [--level -10]
-                                                 write an LTC test signal
-ltc-mtc decode FILE.wav                          print the timecode in a WAV file
+ltc-mtc devices                                  list MIDI ports, Stream Decks and keyboards
+ltc-mtc mtc-gen [--to PORT] [--start TC] [--fps 25] [--seconds 30] [--wait S]
+                                                 send MTC from the port "MTC gen:mtc" (tests)
 ```
 
 The web page uses a small JSON API, which other tools can use too:
 
 | Request | |
 |---|---|
-| `GET /api/status` | timecode, lock, frame rate, speed, level, MIDI and MTC ports, next event, fired log |
-| `GET /api/devices` | audio inputs and outputs, MIDI outputs and inputs |
+| `GET /api/status` | timecode, lock, frame rate, speed, MIDI and MTC ports, next event, fired log |
+| `GET /api/devices` | MIDI outputs and inputs |
 | `GET /api/config`, `PUT /api/config` | settings and events (validated and saved) |
 | `POST /api/fire` | `{"id": "e3"}` fires a saved event; `{"commands": [...]}` sends commands |
 | `POST /api/armed` | `{"armed": true\|false}` starts or stops the cues |
@@ -316,9 +303,8 @@ An event in the config:
 ```
 
 A command without `output` uses `midi_output`, the default commands output. MTC uses
-`mtc_enabled` and `mtc_output`. The timecode source is `tc_source` (`"ltc"` or `"mtc"`, with
-`mtc_input`); the LTC output is `ltc_out_enabled`, `ltc_out_device`, `ltc_out_channel` and
-`ltc_out_level_db`. Other commands, for cues and buttons:
+`mtc_enabled` and `mtc_output`. The MTC input is `mtc_input`. Other commands, for cues and
+buttons:
 
 ```json
 { "type": "note", "channel": 1, "note": 60, "velocity": 127 }
@@ -346,23 +332,20 @@ and `keyboard_grab` complete the button settings. OSC targets and an OSC command
 
 ## Testing without hardware
 
-`scripts/loopback-test.sh` loads `snd-aloop`, plays a generated LTC file into the loopback,
-runs ltc-mtc on it with Midi Through as the output, and shows what `aseqdump` received.
+The scripts take MTC from `ltc-mtc mtc-gen`, which sends it from its own port "MTC gen:mtc".
 `scripts/routing-test.sh` checks the routing: default commands, a command with its own
 output, and MTC on its own port, with MTC on and off. `scripts/osc-test.sh [BINARY udp|tcp|tcp-len]`
 sends OSC to `scripts/osc-listen.py`. It covers all argument types, IP and named targets, a
 name that does not resolve, and the timing. `scripts/osc-reconnect-test.sh` stops and restarts
 a TCP target. `scripts/shows-test.sh` covers shows and the start/stop switch through the API:
 save as, save, load, names, overwrite protection, upload, delete, stopped cues, and a
-restart. `scripts/mtc-ltc-test.sh` covers MTC as the source and the LTC output: LTC into the loopback,
-a first instance sends MTC, a second reads it, fires the cues and writes LTC to the loopback,
-which is recorded and decoded (continuity, no jumps). `scripts/ui-e2e.js` clicks through the
-page in headless Chromium (Node and `playwright-core`): the read-only views, edit mode, shows,
-cues, settings and buttons.
-`scripts/ui-demo.sh start|stop` keeps LTC running for a look at the web interface on port
-8088 (`LTC_DEMO_PORT` to change it).
+restart. `scripts/ui-e2e.js` clicks through the page in headless Chromium (Node and
+`playwright-core`): the read-only views, edit mode, shows, cues, settings and buttons.
 
 ## Status
+
+The `midi-only` branch was cut from `main` 0.5 (2026-12-12). The history below is `main`'s;
+the MTC parts apply here unchanged.
 
 Version 0.4 (2026-10-21; changes in [CHANGELOG.md](CHANGELOG.md)). Tested on a Raspberry Pi 5 (Raspberry Pi OS trixie, arm64) with
 LTC played through `snd-aloop` at 24, 25, 29.97 drop-frame and 30 fps. The tests cover

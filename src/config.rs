@@ -9,15 +9,8 @@ use std::path::Path;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Where the timecode comes from: "ltc" (the audio input) or "mtc" (`mtc_input`).
-    pub tc_source: String,
-    /// MIDI input for MTC: sequencer port name "Client:Port"; empty = none.
+    /// MIDI input for MTC (the timecode source): sequencer port name "Client:Port"; empty = none.
     pub mtc_input: String,
-    /// ALSA PCM name, e.g. "default" or "plughw:CARD=USB,DEV=0".
-    pub audio_device: String,
-    /// Input channel carrying LTC, 1-based.
-    pub audio_channel: u32,
-    pub sample_rate: u32,
     /// Default output for the event commands: sequencer port name "Client:Port" (or
     /// "client:port"); empty = no connection (other programs can still connect to LTC-MTC:out).
     pub midi_output: String,
@@ -25,14 +18,6 @@ pub struct Config {
     /// Output for MIDI Time Code; empty = no connection (LTC-MTC:mtc can still be connected).
     /// Missing in configs from before 0.2, which sent MTC to `midi_output`.
     pub mtc_output: Option<String>,
-    /// LTC output: timecode written as LTC to an audio output (from either source).
-    pub ltc_out_enabled: bool,
-    /// ALSA PCM name for the LTC output.
-    pub ltc_out_device: String,
-    /// Output channel, 1-based.
-    pub ltc_out_channel: u32,
-    /// Level of the LTC output in dBFS.
-    pub ltc_out_level_db: f32,
     /// OSC destinations, chosen by name in OSC commands.
     pub osc_targets: Vec<OscTarget>,
     /// "auto", "24", "25", "29.97df" or "30".
@@ -58,18 +43,10 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Config {
         Config {
-            tc_source: "ltc".into(),
             mtc_input: String::new(),
-            audio_device: "default".into(),
-            audio_channel: 1,
-            sample_rate: 48000,
             midi_output: String::new(),
             mtc_enabled: true,
             mtc_output: None,
-            ltc_out_enabled: false,
-            ltc_out_device: String::new(),
-            ltc_out_channel: 1,
-            ltc_out_level_db: -10.0,
             osc_targets: Vec::new(),
             fps_mode: "auto".into(),
             max_gap_frames: 4,
@@ -268,26 +245,8 @@ impl Config {
 
     /// Checks values and fills in missing event ids; events are kept sorted by time.
     pub fn validate(&mut self) -> Result<(), String> {
-        if self.audio_channel == 0 || self.audio_channel > 64 {
-            return Err("audio channel must be 1..64".into());
-        }
-        if !(8000..=192000).contains(&self.sample_rate) {
-            return Err("sample rate must be 8000..192000".into());
-        }
-        if self.ltc_out_channel == 0 || self.ltc_out_channel > 64 {
-            return Err("LTC output channel must be 1..64".into());
-        }
-        if !(-40.0..=0.0).contains(&self.ltc_out_level_db) {
-            return Err("LTC output level must be -40..0 dBFS".into());
-        }
-        if self.ltc_out_enabled && self.ltc_out_device.is_empty() {
-            return Err("LTC output: choose an audio output".into());
-        }
         if self.program_base > 1 {
             return Err("program numbers start at 0 or 1".into());
-        }
-        if !["ltc", "mtc"].contains(&self.tc_source.as_str()) {
-            return Err(format!("unknown timecode source '{}' (ltc or mtc)", self.tc_source));
         }
         if self.fps_mode != "auto" && Fps::parse(&self.fps_mode).is_none() {
             return Err(format!("unknown frame rate '{}'", self.fps_mode));
@@ -487,7 +446,6 @@ mod tests {
         let mut bad = c.clone();
         bad.program_base = 2;
         assert!(bad.validate().is_err());
-        assert_eq!(c.tc_source, "ltc");
         let mut bad = c.clone();
         bad.buttons[0].pos = 3;
         assert!(bad.validate().is_err(), "two buttons in one place");

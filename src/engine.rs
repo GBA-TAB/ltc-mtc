@@ -1,9 +1,7 @@
-//! Turns timecode frames (decoded LTC, or MTC from a MIDI input) into MTC and fires the cue
-//! events. Also runs the buttons' commands.
+//! Turns the MTC input's frames into MTC out and fires the cue events. Also runs the buttons'
+//! commands.
 //!
-//! An LTC frame is complete when its last bit ends, i.e. when the next frame starts, so the
-//! frame "now" is the decoded one plus one (minus one in reverse). The MTC input reports the
-//! frame that starts. MTC and the events use that frame.
+//! The MTC input reports each frame as it starts; MTC out and the events use that frame.
 //!
 //! Events fire when playback crosses their time going forward: every event after the
 //! position already handled, up to the current frame. That position follows reverse play
@@ -14,7 +12,7 @@
 use crate::config::{Button, Command, CueEvent};
 use crate::midi::Midi;
 use crate::tc::{labels_per_day, Fps, Tc};
-use crate::{local_time, App, EngineMsg, LogEntry, NextEvent, TcFrame, TcSource, Trigger};
+use crate::{local_time, App, EngineMsg, LogEntry, NextEvent, TcFrame, Trigger};
 use std::collections::VecDeque;
 use crate::osc::OscMsg;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -76,9 +74,7 @@ struct Engine {
     last_midi_check: Option<Instant>,
     osc: Sender<OscMsg>,
     osc_targets: Vec<String>,
-    source: TcSource,
     buttons: Vec<Button>,
-    ltc_out: Sender<crate::ltcout::Frame>,
 }
 
 pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
@@ -101,9 +97,7 @@ pub fn run(app: Arc<App>, rx: Receiver<EngineMsg>) {
         last_midi_check: None,
         osc: crate::osc::spawn(app.clone()),
         osc_targets: Vec::new(),
-        source: TcSource::Ltc,
         buttons: Vec::new(),
-        ltc_out: crate::ltcout::spawn(app.clone()),
     };
     e.reload();
     loop {
@@ -151,22 +145,7 @@ impl Engine {
             self.fixed_fps = c.fixed_fps();
             self.osc_targets = c.osc_targets.iter().map(|t| t.name.clone()).collect();
             let _ = self.osc.send(OscMsg::Targets(c.osc_targets.clone()));
-            let source = if c.tc_source == "mtc" { TcSource::Mtc } else { TcSource::Ltc };
-            if source != self.source {
-                // The other source's position means nothing for this one.
-                self.prev = None;
-                self.fired_upto = None;
-                self.stopped = true;
-                self.pending.clear();
-                self.qf_second_half = false;
-                let mut s = self.app.status.lock().unwrap();
-                s.running = false;
-                s.tc = "--:--:--:--".into();
-                s.user_bits.clear();
-            }
-            self.source = source;
             self.buttons = c.buttons.clone();
-            self.app.status.lock().unwrap().tc_source = c.tc_source.clone();
         }
         self.last_midi_check = None;
         self.tick();
@@ -248,39 +227,12 @@ impl Engine {
         s.midi_error = if errors.is_empty() { None } else { Some(errors.join("; ")) };
     }
 
-    fn detect_fps(&mut self, f: &TcFrame) {
-        if let Some(fps) = f.fps {
-            self.detected = fps;
-            return;
-        }
-        if f.drop_frame {
-            self.detected = Fps::F2997Df;
-            return;
-        }
-        let measured = 1.0 / f.dur.as_secs_f64();
-        let mut guess = [Fps::F24, Fps::F25, Fps::F30]
-            .into_iter()
-            .find(|c| (measured / c.real() - 1.0).abs() < 0.02)
-            .unwrap_or(if self.detected == Fps::F2997Df { Fps::F30 } else { self.detected });
-        // Labels that cannot exist at the guessed rate (varispeed fools the measurement).
-        if u32::from(f.tc.f) >= guess.nominal() {
-            guess = if f.tc.f >= 25 { Fps::F30 } else { Fps::F25 };
-        }
-        self.detected = guess;
-    }
-
     fn frame(&mut self, f: TcFrame) {
-        if f.source != self.source {
-            return; // a frame sent before the source changed
-        }
-        self.detect_fps(&f);
+        // MTC carries its rate.
+        self.detected = f.fps;
         let fps = self.fps();
         let day = labels_per_day(fps);
-        let now_tc = match (f.complete, f.reverse) {
-            (false, _) => f.tc,
-            (true, false) => f.tc.next(fps),
-            (true, true) => f.tc.prev(fps),
-        };
+        let now_tc = f.tc;
         let idx = now_tc.label_index(fps);
         let dur = f.dur;
         let at = f.at;
@@ -294,7 +246,7 @@ impl Engine {
                 let elapsed = at.saturating_duration_since(p.start);
                 contiguous = (1..=self.max_gap).contains(&diff) && elapsed < dur * (diff + 2);
                 if contiguous {
-                    // Smooth the frame clock: the audio blocks make the arrival time jitter.
+                    // Smooth the frame clock: the MIDI messages' arrival time jitters.
                     let predicted = p.start + p.dur * diff;
                     let err = at.duration_since(predicted.min(at)).as_secs_f64()
                         - predicted.duration_since(at.min(predicted)).as_secs_f64();
@@ -356,9 +308,6 @@ impl Engine {
             }
         }
 
-        // LTC output (it decides itself whether it is on).
-        let _ = self.ltc_out.send(crate::ltcout::Frame { tc: now_tc, fps, reverse: f.reverse, dur, user_bits: f.user_bits.unwrap_or(0) });
-
         self.fired_upto = Some((idx, fps));
         self.prev = Some(Prev { idx, fps, start, dur, reverse: f.reverse });
         self.stopped = false;
@@ -370,7 +319,6 @@ impl Engine {
             s.fps = fps.name().to_string();
             s.fps_detected = self.detected.name().to_string();
             s.speed = 1.0 / dur.as_secs_f64() / fps.real();
-            s.user_bits = f.user_bits.map(|u| format!("{u:08X}")).unwrap_or_default();
             s.frames_decoded += 1;
         }
         self.update_next();
@@ -379,11 +327,8 @@ impl Engine {
 
     /// MTC Full Frame: the source located to `tc` without playing. The next frames start from
     /// there (with a Full Frame on the MTC output); events near the new position fire when it
-    /// plays, as after an LTC locate. Repeating the current position changes nothing.
+    /// plays. Repeating the current position changes nothing.
     fn locate(&mut self, tc: Tc, fps: Fps) {
-        if self.source != TcSource::Mtc {
-            return;
-        }
         if self.fixed_fps.is_none() {
             self.detected = fps;
         }

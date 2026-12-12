@@ -1,5 +1,13 @@
 # Changelog
 
+## midi-only branch (2026-12-12)
+
+- ltc-mtc without audio: MTC from a MIDI input is the only timecode source. Removed the LTC
+  input (decoder, audio capture, level meter), the LTC output, the timecode source choice,
+  and the `gen` and `decode` commands. Show files from `main` load (audio settings ignored).
+- `ltc-mtc mtc-gen` sends MTC from its own port "MTC gen:mtc", for tests; the test scripts
+  use it instead of LTC through `snd-aloop`.
+
 ## 0.5 (2026-12-10)
 
 - **MIDI in** view: a monitor of the messages arriving on the MIDI inputs (all, or one), in

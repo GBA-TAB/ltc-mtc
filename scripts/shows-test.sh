@@ -1,5 +1,5 @@
 #!/bin/bash
-# Shows and cues start/stop through the API, with LTC on snd-aloop:
+# Shows and cues start/stop through the API, with MTC from `ltc-mtc mtc-gen`:
 # save as / save / load / overwrite protection / bad names / upload / delete, the start/stop
 # switch surviving a restart, and stopped cues not firing.
 # Usage: scripts/shows-test.sh [BINARY]
@@ -9,15 +9,14 @@ DIR=${LTC_TEST_DIR:-$HOME/ltc-mtc-test}/shows-test
 PORT=${LTC_TEST_PORT:-8090}
 cd "$(dirname "$0")/.."
 rm -rf "$DIR"; mkdir -p "$DIR"
-lsmod | grep -q snd_aloop || sudo modprobe snd-aloop || exit 1
-"$BIN" gen "$DIR/ltc.wav" --start 00:59:54:00 --fps 25 --seconds 4 --level -18 >/dev/null
 U=127.0.0.1:$PORT
 start() { "$BIN" --config "$DIR/config.json" --listen $U >> "$DIR/app.log" 2>&1 & APP=$!; sleep 1.2; }
 call() { curl -s -w ' [%{http_code}]' -X "$1" ${3:+--data "$3"} "$U$2"; echo; }
-cue() { echo "{\"audio_device\":\"hw:CARD=Loopback,DEV=1\",\"midi_output\":\"Midi Through:Midi Through Port-0\",\"mtc_enabled\":false,
+cue() { echo "{\"mtc_input\":\"MTC gen:mtc\",\"midi_output\":\"Midi Through:Midi Through Port-0\",\"mtc_enabled\":false,
   \"events\":[{\"name\":\"$1\",\"time\":\"00:59:56:00\",\"commands\":[{\"type\":\"pc\",\"channel\":1,\"program\":$2}]}]}"; }
 fired() { curl -s $U/api/status | python3 -c "import json,sys; s=json.load(sys.stdin); print('   show:', s['show'], '| armed:', s['armed'], '| fired:', [l['name'] for l in s['log']])"; }
-play() { aplay -q -D plughw:CARD=Loopback,DEV=0 "$DIR/ltc.wav"; sleep 0.3; }
+# The instance looks for the generator's port every 2 s: --wait gives it the time.
+play() { "$BIN" mtc-gen --start 00:59:54:00 --fps 25 --seconds 4 --wait 2.5 > /dev/null; sleep 0.3; }
 start
 echo "1. new device, no show"; fired
 echo "2. apply cue A, save without a show (must ask for a name)"; call PUT /api/config "$(cue A 1)" >/dev/null; call POST /api/shows/save '{}'

@@ -1,5 +1,5 @@
 #!/bin/bash
-# OSC end-to-end test with snd-aloop: LTC in, OSC out to scripts/osc-listen.py.
+# OSC end-to-end test: MTC from `ltc-mtc mtc-gen` in, OSC out to scripts/osc-listen.py.
 # Targets: an IP address, a host name (localhost), and a name that does not resolve.
 # Events 1 s apart check the timing from the receive timestamps.
 # Usage: scripts/osc-test.sh [BINARY] [PROTOCOL]   (PROTOCOL: udp, tcp or tcp-len)
@@ -10,12 +10,10 @@ DIR=${LTC_TEST_DIR:-$HOME/ltc-mtc-test}
 PORT=${LTC_TEST_PORT:-8090}
 cd "$(dirname "$0")/.."
 mkdir -p "$DIR"
-lsmod | grep -q snd_aloop || sudo modprobe snd-aloop || exit 1
-"$BIN" gen "$DIR/ltc.wav" --start 00:59:54:00 --fps 25 --seconds 7 --level -18 >/dev/null
 python3 -u scripts/osc-listen.py "$PROTO" 9000 > "$DIR/osc-a.txt" 2>&1 & LA=$!
 python3 -u scripts/osc-listen.py "$PROTO" 9001 > "$DIR/osc-b.txt" 2>&1 & LB=$!
 cat > "$DIR/osc.json" <<JSON
-{ "audio_device": "hw:CARD=Loopback,DEV=1", "audio_channel": 1, "fps_mode": "auto",
+{ "mtc_input": "MTC gen:mtc", "fps_mode": "auto",
   "midi_output": "Midi Through:Midi Through Port-0", "mtc_enabled": false,
   "osc_targets": [
     { "name": "ip", "host": "127.0.0.1", "port": 9000, "protocol": "$PROTO" },
@@ -32,9 +30,10 @@ cat > "$DIR/osc.json" <<JSON
     { "name": "plus 1 s", "time": "00:59:57:00", "commands": [ { "type": "osc", "target": "ip", "address": "/cue/2/go", "args": [ { "type": "int", "value": 2 } ] } ] },
     { "name": "plus 2 s 12 f", "time": "00:59:58:12", "commands": [ { "type": "osc", "target": "ip", "address": "/cue/3/go" } ] } ] }
 JSON
+"$BIN" mtc-gen --start 00:59:54:00 --fps 25 --seconds 7 --wait 2.5 > /dev/null & G=$!
+sleep 0.3
 "$BIN" --config "$DIR/osc.json" --listen 127.0.0.1:$PORT > "$DIR/osc-app.log" 2>&1 & APP=$!
-sleep 1.5
-aplay -q -D plughw:CARD=Loopback,DEV=0 "$DIR/ltc.wav"
+wait $G
 sleep 0.5
 curl -s 127.0.0.1:$PORT/api/status > "$DIR/osc-status.json"
 kill $APP; sleep 0.3; kill $LA $LB; wait 2>/dev/null

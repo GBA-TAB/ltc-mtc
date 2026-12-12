@@ -166,23 +166,11 @@ pub fn delete(app: &App, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Validates a config, stores it as the active one and hands it to the audio and engine
-/// threads.
+/// Validates a config, stores it as the active one and hands it to the engine.
 pub fn apply(app: &App, mut c: Config) -> Result<Config, String> {
     c.validate()?;
     c.save(&app.config_path)?;
-    let audio_changed = {
-        let mut cur = app.config.lock().unwrap();
-        let changed = cur.audio_device != c.audio_device
-            || cur.audio_channel != c.audio_channel
-            || cur.sample_rate != c.sample_rate
-            || cur.tc_source != c.tc_source;
-        *cur = c.clone();
-        changed
-    };
-    if audio_changed {
-        app.audio_gen.fetch_add(1, Ordering::SeqCst);
-    }
+    *app.config.lock().unwrap() = c.clone();
     app.status.lock().unwrap().config_seq += 1;
     let _ = app.engine_tx.lock().unwrap().send(EngineMsg::ConfigChanged);
     Ok(c)
