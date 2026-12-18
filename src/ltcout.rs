@@ -61,7 +61,7 @@ fn open(device: &str, channel: u32) -> Result<Output, String> {
             return Err(format!("{device} has {chans} channel(s), channel {channel} chosen"));
         }
         let rate = hwp.set_rate_near(48000, ValueOr::Nearest).map_err(|e| format!("rate: {e}"))?;
-        let period = (rate / 200).max(64) as i64;
+        let period = (rate / 200).max(64) as alsa::pcm::Frames;
         hwp.set_period_size_near(period, ValueOr::Nearest).map_err(|e| format!("period: {e}"))?;
         hwp.set_buffer_size_near(period * 8).map_err(|e| format!("buffer: {e}"))?;
         pcm.hw_params(&hwp).map_err(|e| format!("hw params: {e}"))?;

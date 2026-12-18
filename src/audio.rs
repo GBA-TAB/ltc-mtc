@@ -94,7 +94,7 @@ fn open(device: &str, want_channel: u32, rate: u32) -> Result<Input, String> {
         }
         let rate = hwp.set_rate_near(rate, ValueOr::Nearest).map_err(|e| format!("rate: {e}"))?;
         // About 5 ms periods: low latency for MTC, still easy for a Pi 3.
-        let period = (rate / 200).max(64) as i64;
+        let period = (rate / 200).max(64) as alsa::pcm::Frames;
         hwp.set_period_size_near(period, ValueOr::Nearest).map_err(|e| format!("period: {e}"))?;
         hwp.set_buffer_size_near(period * 8).map_err(|e| format!("buffer: {e}"))?;
         pcm.hw_params(&hwp).map_err(|e| format!("hw params: {e}"))?;
