@@ -172,7 +172,7 @@ usage:
       list MIDI (sequencer) ports, Stream Decks and keyboards
   ltc-mtc mtc-gen [--to PORT] [--start HH:MM:SS:FF] [--fps 24|25|29.97df|30]
                   [--seconds N] [--wait S]
-      send MTC (a Full Frame, then quarter frames) from the port "MTC gen:mtc", to PORT
+      send MTC (a Full Frame, then quarter frames) from the port MTC gen:mtc, to PORT
       and whatever connects to it, after S seconds; for tests
 ";
 

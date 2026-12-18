@@ -51,6 +51,22 @@ output, and **LTC-MTC:mtc** carries the MIDI Time Code.
 
 ## Install on the Pi
 
+### From a bundle (no build)
+
+A bundle (`ltc-mtc-<version>.tar.gz`, from `scripts/make-bundle.py`) holds prebuilt binaries
+for 32 and 64 bit Raspberry Pi OS, Bookworm or later. On a stock Pi:
+
+```sh
+tar xzf ltc-mtc-0.5.0.tar.gz && cd ltc-mtc-0.5.0
+sudo ./install.sh            # --port N, --serial-midi, --no-apt
+```
+
+It installs `alsa-utils` and `acl` with apt, the binary for the Pi's architecture, the
+service, the Stream Deck rule and the groups. `--serial-midi` also sets up the MIDI board on
+GPIO 14/15 (see below; the Pi then needs a reboot).
+
+### From the source
+
 Raspberry Pi OS (32 or 64 bit), Bookworm or later:
 
 ```sh
@@ -384,6 +400,12 @@ sudo apt install libasound2-dev pkg-config
 cargo build --release
 cargo test
 ```
+
+`scripts/make-bundle.py --cross CROSS.toml` cross-builds both architectures on another
+machine and packs a bundle: CROSS.toml is a cargo config with the linkers (gcc for
+aarch64-linux-gnu and arm-linux-gnueabihf) and, since there is no pkg-config there, an
+override of the `alsa` link pointing at a `libasound.so` for each architecture. The binaries
+must not need more than glibc 2.34.
 
 Building on the Pi itself is the simplest way to get a binary that matches its OS (armhf or
 arm64). The program uses about 0.3 % of a Pi 5 core and 4 MB of memory.
