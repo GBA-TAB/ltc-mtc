@@ -26,15 +26,21 @@ fi
 
 if [ $BUILD = 1 ]; then
   [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+  # What the build needs from apt: a C compiler (Rust links with cc), the ALSA headers with
+  # pkg-config, curl for rustup.
+  PKGS=""
+  command -v cc >/dev/null || PKGS="$PKGS gcc libc6-dev"
+  pkg-config --exists alsa 2>/dev/null || PKGS="$PKGS libasound2-dev pkg-config"
+  command -v cargo >/dev/null || command -v curl >/dev/null || PKGS="$PKGS curl"
+  if [ -n "$PKGS" ]; then
+    echo "Installing$PKGS"
+    sudo apt-get update -qq
+    sudo DEBIAN_FRONTEND=noninteractive apt-get install -y$PKGS
+  fi
   if ! command -v cargo >/dev/null; then
     echo "Installing Rust (rustup, for this user)"
-    command -v curl >/dev/null || sudo apt-get install -y curl
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
     . "$HOME/.cargo/env"
-  fi
-  if ! pkg-config --exists alsa 2>/dev/null; then
-    echo "Installing the ALSA headers (libasound2-dev) and pkg-config"
-    sudo apt-get install -y libasound2-dev pkg-config
   fi
   # -j2 keeps a 1 GB Pi 3 out of swap.
   nice cargo build --release -j2
