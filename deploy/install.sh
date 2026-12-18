@@ -25,9 +25,12 @@ if ss -ltnH "sport = :$PORT" 2>/dev/null | grep -q . && ! systemctl is-active -q
 fi
 
 if [ $BUILD = 1 ]; then
+  [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
   if ! command -v cargo >/dev/null; then
-    echo "Rust is missing: curl https://sh.rustup.rs -sSf | sh   (then log in again)" >&2
-    exit 1
+    echo "Installing Rust (rustup, for this user)"
+    command -v curl >/dev/null || sudo apt-get install -y curl
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+    . "$HOME/.cargo/env"
   fi
   if ! pkg-config --exists alsa 2>/dev/null; then
     echo "Installing the ALSA headers (libasound2-dev) and pkg-config"
